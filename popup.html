@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Snap Capture</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f5f6f8;
+      --surface-hover: #eceef3;
+      --border: #e3e5ea;
+      --text: #15171c;
+      --muted: #646b78;
+      --accent: #4f46e5;
+      --accent-soft: #eef0ff;
+      --danger: #c62828;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #17181c;
+        --surface: #212329;
+        --surface-hover: #2a2d35;
+        --border: #2f323a;
+        --text: #eceef2;
+        --muted: #9aa1ad;
+        --accent: #8b85ff;
+        --accent-soft: #2a2850;
+        --danger: #ff8a80;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      width: 320px;
+      background: var(--bg);
+      color: var(--text);
+      font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px 10px;
+    }
+    header h1 { margin: 0; font-size: 14px; font-weight: 600; }
+    .logo {
+      width: 24px; height: 24px;
+      display: grid; place-items: center;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #fff;
+    }
+    .logo svg { width: 15px; height: 15px; }
+
+    .modes {
+      list-style: none;
+      margin: 0;
+      padding: 0 10px 10px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .mode {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 36px 1fr auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color .12s, border-color .12s;
+    }
+    .mode:hover:not(:disabled),
+    .mode:focus-visible {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+      outline: none;
+    }
+    .mode:disabled { opacity: .45; cursor: not-allowed; }
+
+    .icon {
+      width: 36px; height: 36px;
+      display: grid; place-items: center;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .icon svg { width: 20px; height: 20px; }
+
+    .title { display: block; font-weight: 600; }
+    .desc  { display: block; font-size: 12px; color: var(--muted); }
+
+    kbd {
+      padding: 1px 6px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font: 11px ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--muted);
+    }
+
+    .status { margin: 0 16px 12px; font-size: 12px; color: var(--muted); }
+    .status:empty { display: none; }
+    .status.error { color: var(--danger); }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>
+      </svg>
+    </span>
+    <h1>Snap Capture</h1>
+  </header>
+
+  <ul class="modes">
+    <li>
+      <button class="mode" data-mode="visible">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>
+          </svg>
+        </span>
+        <span><span class="title">Visible Page</span><span class="desc">What you can see right now</span></span>
+        <kbd>1</kbd>
+      </button>
+    </li>
+    <li>
+      <button class="mode" data-mode="area">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>
+            <rect x="8" y="8" width="8" height="8" rx="1" stroke-dasharray="2 2"/>
+          </svg>
+        </span>
+        <span><span class="title">Selected Area</span><span class="desc">Drag a rectangle on the page</span></span>
+        <kbd>2</kbd>
+      </button>
+    </li>
+    <li>
+      <button class="mode" data-mode="fullpage">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 10v7M9.5 14.5 12 17l2.5-2.5"/>
+          </svg>
+        </span>
+        <span><span class="title">Full Page</span><span class="desc">The whole page, top to bottom</span></span>
+        <kbd>3</kbd>
+      </button>
+    </li>
+    <li>
+      <button class="mode" data-mode="desktop">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>
+          </svg>
+        </span>
+        <span><span class="title">Full Screen</span><span class="desc">Your entire monitor or a window</span></span>
+        <kbd>4</kbd>
+      </button>
+    </li>
+  </ul>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+
+  <script src="popup.js"></script>
+</body>
+</html>

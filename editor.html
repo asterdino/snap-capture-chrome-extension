@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screenshot · Snap Capture</title>
+  <link rel="icon" href="icons/icon-32.png">
+  <style>
+    :root {
+      --stage: #eef0f4;
+      --bar: #ffffff;
+      --surface: #f5f6f8;
+      --surface-hover: #eceef3;
+      --border: #e1e4ea;
+      --text: #15171c;
+      --muted: #646b78;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: #eef0ff;
+      --danger: #c62828;
+      --toast-bg: #15171c;
+      --toast-text: #ffffff;
+      --checker: #e4e6eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --stage: #101114;
+        --bar: #17181c;
+        --surface: #23252c;
+        --surface-hover: #2c2f37;
+        --border: #2d3038;
+        --text: #eceef2;
+        --muted: #9aa1ad;
+        --accent: #6d66ff;
+        --accent-hover: #807aff;
+        --accent-soft: #2a2850;
+        --danger: #ff8a80;
+        --toast-bg: #eceef2;
+        --toast-text: #15171c;
+        --checker: #1d1f24;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--stage);
+      color: var(--text);
+      font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    [hidden] { display: none !important; }
+
+    /* ---------- Sticky top area: main toolbar + annotation toolbar ---------- */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--bar);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 12px 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand img { flex: none; width: 30px; height: 30px; }
+    .brand-text { min-width: 0; }
+    .brand-text strong { display: block; font-size: 15px; }
+    .meta {
+      display: block;
+      font-size: 12.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .actions { margin-left: auto; display: flex; gap: 10px; flex: none; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 22px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      font: 600 15px/1 inherit;
+      cursor: pointer;
+      transition: background-color .12s, border-color .12s, transform .06s;
+    }
+    .btn svg { width: 18px; height: 18px; }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+
+    .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover:not(:disabled) { border-color: var(--accent); }
+    .btn-secondary.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    /* ---------- Annotation toolbar ---------- */
+    .annotate-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      padding: 8px 20px 10px;
+      border-top: 1px solid var(--border);
+    }
+    .group { display: flex; align-items: center; gap: 4px; }
+    .sep { width: 1px; height: 26px; background: var(--border); }
+
+    .tool {
+      width: 36px; height: 36px;
+      display: grid; place-items: center;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .tool svg { width: 20px; height: 20px; }
+    .tool:hover:not(:disabled) { background: var(--surface-hover); }
+    .tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .tool[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .tool:disabled { opacity: .35; cursor: not-allowed; }
+
+    .swatch {
+      position: relative;
+      width: 24px; height: 24px;
+      padding: 0;
+      border: 2px solid var(--bar);
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px var(--border);
+      cursor: pointer;
+    }
+    .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+    .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .swatch.custom {
+      overflow: hidden;
+      background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+    }
+    .swatch.custom input {
+      position: absolute; inset: -6px;
+      width: calc(100% + 12px); height: calc(100% + 12px);
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .size-control { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+    .size-control input { width: 110px; accent-color: var(--accent); }
+    .size-control output { min-width: 2ch; color: var(--text); font-variant-numeric: tabular-nums; }
+
+    .zoom-btn {
+      margin-left: auto;
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font: 600 12.5px/1 inherit;
+      cursor: pointer;
+    }
+    .zoom-btn:hover { border-color: var(--accent); }
+
+    /* ---------- Image stage ---------- */
+    .stage {
+      flex: 1;
+      display: flex;
+      justify-content: safe center; /* "safe" keeps wide images scrollable from the left edge */
+      align-items: flex-start;
+      padding: 28px;
+    }
+
+    /* The screenshot <img> sits underneath; the annotation <canvas> covers it 1:1. */
+    .canvas-wrap {
+      position: relative;
+      flex: none;
+      max-width: 100%;
+      line-height: 0;
+      border-radius: 4px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, .22);
+      cursor: zoom-in;
+    }
+    .canvas-wrap.actual-size { max-width: none; cursor: zoom-out; }
+
+    #capture {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+      /* checkerboard shows through transparent areas */
+      background-color: #fff;
+      background-image:
+        linear-gradient(45deg, var(--checker) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--checker) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--checker) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--checker) 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+    .canvas-wrap.actual-size #capture { max-width: none; }
+
+    #overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none; /* only interactive in edit mode */
+      touch-action: none;
+    }
+    body.editing .canvas-wrap { cursor: default; }
+    body.editing #overlay { pointer-events: auto; }
+
+    /* In-place text editor shown while typing on the image */
+    .text-editor {
+      position: absolute;
+      z-index: 2;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 3ch;
+      background: transparent;
+      outline: 1.5px dashed var(--accent);
+      outline-offset: 4px;
+      resize: none;
+      overflow: hidden;
+      white-space: pre;
+      font-weight: 600;
+    }
+    .text-editor::placeholder { color: currentColor; opacity: .45; }
+
+    /* ---------- Loading / message state ---------- */
+    .message {
+      margin: 12vh auto 0;
+      max-width: 440px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 15px;
+    }
+    .message.error { color: var(--danger); }
+    .message .btn { margin-top: 18px; }
+    .spinner {
+      width: 32px; height: 32px;
+      margin: 0 auto 16px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ---------- Toast ---------- */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 30;
+      max-width: calc(100% - 32px);
+      padding: 10px 16px;
+      border-radius: 8px;
+      background: var(--toast-bg);
+      color: var(--toast-text);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, .25);
+      opacity: 0;
+      transform: translate(-50%, 16px);
+      transition: opacity .2s, transform .2s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 640px) {
+      .toolbar { flex-wrap: wrap; padding: 12px 16px; }
+      .actions { width: 100%; }
+      .actions .btn { flex: 1; justify-content: center; }
+      .annotate-bar { padding: 8px 16px 10px; }
+      .sep { display: none; }
+      .stage { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <header class="toolbar">
+      <div class="brand">
+        <img src="icons/icon-48.png" alt="">
+        <div class="brand-text">
+          <strong>Snap Capture</strong>
+          <span id="meta" class="meta">Loading…</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="edit-btn" class="btn btn-secondary" disabled title="Edit (E)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>
+          </svg>
+          <span id="edit-label">Edit</span>
+        </button>
+        <button id="save-btn" class="btn btn-primary" disabled title="Save PNG (Ctrl+S)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 20h14"/>
+          </svg>
+          Save PNG
+        </button>
+      </div>
+    </header>
+
+    <!-- Annotation toolbar: revealed by the Edit button -->
+    <div id="annotate-bar" class="annotate-bar" role="toolbar" aria-label="Annotation tools" hidden>
+      <div class="group">
+        <button class="tool" data-tool="select" title="Select / move (V)" aria-label="Select">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l6 17 2.3-7.2L20.5 10.5z"/></svg>
+        </button>
+        <button class="tool" data-tool="pen" title="Pencil (P)" aria-label="Pencil">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-7 5-7 7-2.5s4 4.5 6-1.5 3.5-6 5-5"/></svg>
+        </button>
+        <button class="tool" data-tool="rect" title="Rectangle (R)" aria-label="Rectangle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg>
+        </button>
+        <button class="tool" data-tool="ellipse" title="Circle (O)" aria-label="Circle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><ellipse cx="12" cy="12" rx="8.5" ry="7"/></svg>
+        </button>
+        <button class="tool" data-tool="arrow" title="Arrow (A)" aria-label="Arrow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M10 5h9v9"/></svg>
+        </button>
+        <button class="tool" data-tool="text" title="Text (T)" aria-label="Text">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>
+        </button>
+      </div>
+
+      <span class="sep" aria-hidden="true"></span>
+
+      <div class="group" aria-label="Color">
+        <button class="swatch" data-color="#ff3b30" style="background:#ff3b30" title="Red" aria-label="Red"></button>
+        <button class="swatch" data-color="#ff9500" style="background:#ff9500" title="Orange" aria-label="Orange"></button>
+        <button class="swatch" data-color="#ffcc00" style="background:#ffcc00" title="Yellow" aria-label="Yellow"></button>
+        <button class="swatch" data-color="#34c759" style="background:#34c759" title="Green" aria-label="Green"></button>
+        <button class="swatch" data-color="#007aff" style="background:#007aff" title="Blue" aria-label="Blue"></button>
+        <button class="swatch" data-color="#111111" style="background:#111111" title="Black" aria-label="Black"></button>
+        <button class="swatch" data-color="#ffffff" style="background:#ffffff" title="White" aria-label="White"></button>
+        <label class="swatch custom" title="Custom color">
+          <input id="color-input" type="color" value="#ff3b30" aria-label="Custom color">
+        </label>
+      </div>
+
+      <span class="sep" aria-hidden="true"></span>
+
+      <label class="size-control" title="Stroke width / text size">
+        Size
+        <input id="size-input" type="range" min="1" max="20" value="4">
+        <output id="size-value" for="size-input">4</output>
+      </label>
+
+      <span class="sep" aria-hidden="true"></span>
+
+      <div class="group">
+        <button id="undo-btn" class="tool" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </button>
+        <button id="redo-btn" class="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+        </button>
+        <button id="delete-btn" class="tool" title="Delete selected (Del)" aria-label="Delete selected" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+        </button>
+      </div>
+
+      <button id="zoom-btn" class="zoom-btn" title="Toggle fit / actual size">Fit</button>
+    </div>
+  </div>
+
+  <main class="stage">
+    <div id="message" class="message" role="status" aria-live="polite">
+      <div id="spinner" class="spinner"></div>
+      <div id="message-text">Loading capture…</div>
+      <button id="close-btn" class="btn btn-secondary" hidden>Close tab</button>
+    </div>
+
+    <div id="canvas-wrap" class="canvas-wrap" hidden>
+      <img id="capture" alt="Captured screenshot">
+      <canvas id="overlay"></canvas>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="editor.js"></script>
+</body>
+</html>
