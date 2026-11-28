@@ -75,12 +75,12 @@
           position: absolute; display: none;
           outline: 1px solid #fff;
           /* the huge spread shadow darkens everything outside the selection */
-          box-shadow: 0 0 0 1px #4f46e5, 0 0 0 100vmax rgba(15, 17, 26, .45);
+          box-shadow: 0 0 0 1px #2A3BFF, 0 0 0 100vmax rgba(15, 17, 26, .45);
         }
         .size {
           position: absolute; display: none;
           padding: 3px 7px; border-radius: 4px;
-          background: #4f46e5; color: #fff; white-space: nowrap;
+          background: #2A3BFF; color: #fff; white-space: nowrap;
           pointer-events: none;
         }
         .hint {

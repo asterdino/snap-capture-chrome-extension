@@ -30,6 +30,7 @@
     "activeTab",
     "scripting",
     "desktopCapture",
+    "tabCapture",
     "storage",
     "unlimitedStorage"
   ]

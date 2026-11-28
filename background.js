@@ -9,6 +9,8 @@
  *   desktop  → open editor.html?mode=desktop, which runs chrome.desktopCapture
  *              (getUserMedia is not available inside a service worker)
  *
+ * It also starts video recordings by opening recorder.html (see startRecording).
+ *
  * Images are passed to the editor through chrome.storage.local (the
  * "unlimitedStorage" permission lifts the 10 MB quota, which tall
  * full-page captures can exceed). Cropping and stitching use
@@ -29,6 +31,10 @@ const MAX_CANVAS_SIDE = 32000;
 const MAX_CANVAS_AREA = 250_000_000;
 const MAX_FULLPAGE_STEPS = 200; // safety net against endless pages
 
+// Recorder window sizes (see startRecording).
+const COMPACT_SIZE = { width: 360, height: 250 };
+const PICKER_SIZE = { width: 860, height: 640 };
+
 let lastCaptureAt = 0;
 let fullPageInProgress = false;
 
@@ -36,7 +42,12 @@ let fullPageInProgress = false;
 /* Message routing                                                     */
 /* ------------------------------------------------------------------ */
 
+// Messages this worker answers. Others (record:stop / record:pause) are for
+// the recorder window, so we must not reply to them.
+const BACKGROUND_MESSAGES = new Set(['capture', 'area:selected', 'area:cancelled', 'record:start']);
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!BACKGROUND_MESSAGES.has(message?.type)) return false;
   handleMessage(message, sender)
     .then((result) => sendResponse({ ok: true, ...result }))
     .catch((err) => {
@@ -54,6 +65,8 @@ async function handleMessage(message, sender) {
       return finishAreaCapture(sender.tab, message);
     case 'area:cancelled': // from content.js on Esc / right-click
       return {};
+    case 'record:start':   // from popup.js
+      return startRecording(message.options, message.tab);
     default:
       throw new Error(`Unknown message type: ${message?.type}`);
   }
@@ -225,6 +238,73 @@ async function captureFullPage(tab) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Video recording                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Open the small recorder window (recorder.html), which does the actual
+ * capturing and encoding. Nothing runs here during a recording, and the
+ * window only exists while recording, so the extension costs nothing idle.
+ *
+ * For tab recording, the tabCapture stream ID must be requested here, while
+ * the toolbar click's activeTab grant is fresh. Without a consumerTabId the
+ * ID is usable by any page of this extension, i.e. the recorder window.
+ */
+async function startRecording(options, tab) {
+  if (!tab?.id) throw new Error('No active tab found.');
+
+  const { recording } = await chrome.storage.session.get('recording');
+  if (recording) {
+    const alive = await chrome.windows.get(recording.windowId).then(() => true, () => false);
+    if (alive) throw new Error('A recording is already in progress.');
+    await chrome.storage.session.remove('recording');
+  }
+
+  const params = new URLSearchParams({
+    source: options.source,
+    mic: options.mic ? '1' : '0',
+    sys: options.systemAudio ? '1' : '0',
+    countdown: options.countdown ? '1' : '0',
+    tabId: String(tab.id),
+    windowId: String(tab.windowId),
+  });
+
+  if (options.source === 'tab') {
+    try {
+      params.set('streamId', await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id }));
+    } catch (err) {
+      throw new Error(`Can't record this tab: ${err.message}`);
+    }
+  }
+
+  // Desktop mode shows Chrome's screen picker *inside* the recorder window,
+  // so it opens large and centred (a small window leaves no room for the
+  // screen/window thumbnails). recorder.js shrinks it after you pick.
+  // Tab mode opens compact, near the top-right of the browser window.
+  const desktop = options.source === 'desktop';
+  const width = desktop ? PICKER_SIZE.width : COMPACT_SIZE.width;
+  const height = desktop ? PICKER_SIZE.height : COMPACT_SIZE.height;
+  const placement = await chrome.windows.get(tab.windowId)
+    .then((w) => desktop
+      ? {
+          left: Math.max(0, Math.round(w.left + (w.width - width) / 2)),
+          top: Math.max(0, Math.round(w.top + (w.height - height) / 2)),
+        }
+      : { left: Math.max(0, w.left + w.width - width - 24), top: w.top + 90 })
+    .catch(() => ({}));
+
+  await chrome.windows.create({
+    url: chrome.runtime.getURL(`recorder.html?${params}`),
+    type: 'popup',
+    width,
+    height,
+    focused: true,
+    ...placement,
+  });
+  return {};
+}
+
+/* ------------------------------------------------------------------ */
 /* Editor hand-off                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -290,7 +370,7 @@ async function sendToTab(tabId, message) {
 
 /** Show a "…" badge on the toolbar icon while a long capture runs. */
 async function withBadge(task) {
-  await chrome.action.setBadgeBackgroundColor({ color: '#4f46e5' });
+  await chrome.action.setBadgeBackgroundColor({ color: '#2A3BFF' });
   await chrome.action.setBadgeText({ text: '…' });
   try {
     return await task();

@@ -4,29 +4,20 @@
   <meta charset="utf-8">
   <title>Snap Capture</title>
   <style>
+    /* Light theme only (by design). */
     :root {
+      color-scheme: light;
       --bg: #ffffff;
-      --surface: #f5f6f8;
-      --surface-hover: #eceef3;
-      --border: #e3e5ea;
-      --text: #15171c;
-      --muted: #646b78;
-      --accent: #4f46e5;
-      --accent-soft: #eef0ff;
-      --danger: #c62828;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #17181c;
-        --surface: #212329;
-        --surface-hover: #2a2d35;
-        --border: #2f323a;
-        --text: #eceef2;
-        --muted: #9aa1ad;
-        --accent: #8b85ff;
-        --accent-soft: #2a2850;
-        --danger: #ff8a80;
-      }
+      --hover: #f3f4f6;
+      --border: #e6e8eb;
+      --text: #202124;
+      --muted: #5f6368;
+      --icon: #5f6368;
+      --accent: #2A3BFF;
+      --accent-hover: #1F2DD6;
+      --accent-soft: #EEF0FF;
+      --danger: #d93025;
+      --danger-hover: #b3261e;
     }
 
     * { box-sizing: border-box; }
@@ -39,64 +30,52 @@
       font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     }
 
+    [hidden] { display: none !important; }
+
     header {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 14px 16px 10px;
+      padding: 14px 16px 6px;
     }
     header h1 { margin: 0; font-size: 14px; font-weight: 600; }
-    .logo {
-      width: 24px; height: 24px;
-      display: grid; place-items: center;
-      border-radius: 7px;
-      background: var(--accent);
-      color: #fff;
-    }
-    .logo svg { width: 15px; height: 15px; }
+    .logo { width: 24px; height: 24px; border-radius: 6px; }
 
-    .modes {
-      list-style: none;
-      margin: 0;
-      padding: 0 10px 10px;
-      display: grid;
-      gap: 6px;
+    .section-label {
+      margin: 8px 16px 2px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--muted);
     }
+
+    /* ---------- Option rows ---------- */
+    .modes { list-style: none; margin: 0; padding: 0 8px; }
 
     .mode {
       width: 100%;
       display: grid;
-      grid-template-columns: 36px 1fr auto;
+      grid-template-columns: 24px 1fr auto;
       align-items: center;
       gap: 12px;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
       color: inherit;
       font: inherit;
       text-align: left;
       cursor: pointer;
-      transition: background-color .12s, border-color .12s;
     }
     .mode:hover:not(:disabled),
-    .mode:focus-visible {
-      background: var(--surface-hover);
-      border-color: var(--accent);
-      outline: none;
-    }
-    .mode:disabled { opacity: .45; cursor: not-allowed; }
+    .mode:focus-visible { background: var(--hover); outline: none; }
+    .mode:disabled { opacity: .4; cursor: not-allowed; }
 
-    .icon {
-      width: 36px; height: 36px;
-      display: grid; place-items: center;
-      border-radius: 8px;
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-    .icon svg { width: 20px; height: 20px; }
+    /* Plain outline icons: no background, neutral grey. */
+    .icon { width: 22px; height: 22px; color: var(--icon); }
 
-    .title { display: block; font-weight: 600; }
+    .title { display: block; font-weight: 500; }
     .desc  { display: block; font-size: 12px; color: var(--muted); }
 
     kbd {
@@ -106,71 +85,271 @@
       font: 11px ui-monospace, SFMono-Regular, Consolas, monospace;
       color: var(--muted);
     }
+    .chevron { width: 16px; height: 16px; color: var(--muted); }
 
-    .status { margin: 0 16px 12px; font-size: 12px; color: var(--muted); }
+    .status { margin: 6px 16px 12px; font-size: 12px; color: var(--muted); }
     .status:empty { display: none; }
     .status.error { color: var(--danger); }
+
+    .footer-space { height: 8px; }
+
+    /* ---------- Record settings pane ---------- */
+    .subheader { padding: 10px 12px 8px; }
+    .back-btn {
+      width: 28px; height: 28px;
+      display: grid; place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--icon);
+      cursor: pointer;
+    }
+    .back-btn:hover, .back-btn:focus-visible { background: var(--hover); outline: none; }
+    .back-btn svg { width: 18px; height: 18px; }
+
+    .pane { padding: 0 16px 16px; }
+
+    .source-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 12px; }
+    .source input { position: absolute; opacity: 0; pointer-events: none; }
+    .source-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 12px 8px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color .12s, background-color .12s;
+    }
+    .source-card svg { width: 24px; height: 24px; color: var(--icon); }
+    .source-card:hover { background: var(--hover); }
+    .source input:checked + .source-card { border-color: var(--accent); background: var(--accent-soft); }
+    .source input:checked + .source-card svg { color: var(--accent); }
+    .source input:focus-visible + .source-card { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .source input:disabled + .source-card { opacity: .4; cursor: not-allowed; }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 0;
+      border-top: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .toggle-row:last-of-type { border-bottom: 1px solid var(--border); }
+
+    /* iOS-style switch built from a checkbox */
+    .switch {
+      appearance: none;
+      flex: none;
+      position: relative;
+      width: 34px; height: 20px;
+      margin: 0;
+      border-radius: 999px;
+      background: #c9ccd1;
+      cursor: pointer;
+      transition: background-color .15s;
+    }
+    .switch::before {
+      content: "";
+      position: absolute;
+      top: 2px; left: 2px;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+      transition: transform .15s;
+    }
+    .switch:checked { background: var(--accent); }
+    .switch:checked::before { transform: translateX(14px); }
+    .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .note { margin: 10px 0 12px; font-size: 12px; color: var(--muted); }
+
+    .btn {
+      width: 100%;
+      height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      font: 600 14px/1 inherit;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: var(--danger-hover); }
+    .btn-secondary { background: #fff; color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover:not(:disabled) { background: var(--hover); }
+    .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+
+    /* ---------- Recording-in-progress view ---------- */
+    .live { padding: 8px 16px 16px; text-align: center; }
+    .live-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--danger);
+      font-weight: 600;
+    }
+    .live-status .rec-dot { animation: blink 1.2s ease-in-out infinite; }
+    .live.paused .live-status { color: var(--muted); }
+    .live.paused .rec-dot { animation: none; }
+    @keyframes blink { 50% { opacity: .25; } }
+    .timer {
+      margin: 6px 0 14px;
+      font-size: 32px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .live-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   </style>
 </head>
 <body>
-  <header>
-    <span class="logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>
-      </svg>
-    </span>
-    <h1>Snap Capture</h1>
-  </header>
+  <!-- ================= Main view ================= -->
+  <section id="view-main">
+    <header>
+      <img class="logo" src="icons/icon-48.png" alt="">
+      <h1>Snap Capture</h1>
+    </header>
 
-  <ul class="modes">
-    <li>
-      <button class="mode" data-mode="visible">
-        <span class="icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <p class="section-label">Screenshot</p>
+    <ul class="modes">
+      <li>
+        <button class="mode" data-mode="visible">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>
           </svg>
-        </span>
-        <span><span class="title">Visible Page</span><span class="desc">What you can see right now</span></span>
-        <kbd>1</kbd>
-      </button>
-    </li>
-    <li>
-      <button class="mode" data-mode="area">
-        <span class="icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <span><span class="title">Visible Page</span><span class="desc">What you can see right now</span></span>
+          <kbd>1</kbd>
+        </button>
+      </li>
+      <li>
+        <button class="mode" data-mode="area">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>
             <rect x="8" y="8" width="8" height="8" rx="1" stroke-dasharray="2 2"/>
           </svg>
-        </span>
-        <span><span class="title">Selected Area</span><span class="desc">Drag a rectangle on the page</span></span>
-        <kbd>2</kbd>
-      </button>
-    </li>
-    <li>
-      <button class="mode" data-mode="fullpage">
-        <span class="icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <span><span class="title">Selected Area</span><span class="desc">Drag a rectangle on the page</span></span>
+          <kbd>2</kbd>
+        </button>
+      </li>
+      <li>
+        <button class="mode" data-mode="fullpage">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 10v7M9.5 14.5 12 17l2.5-2.5"/>
           </svg>
-        </span>
-        <span><span class="title">Full Page</span><span class="desc">The whole page, top to bottom</span></span>
-        <kbd>3</kbd>
-      </button>
-    </li>
-    <li>
-      <button class="mode" data-mode="desktop">
-        <span class="icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <span><span class="title">Full Page</span><span class="desc">The whole page, top to bottom</span></span>
+          <kbd>3</kbd>
+        </button>
+      </li>
+      <li>
+        <button class="mode" data-mode="desktop">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>
           </svg>
-        </span>
-        <span><span class="title">Full Screen</span><span class="desc">Your entire monitor or a window</span></span>
-        <kbd>4</kbd>
-      </button>
-    </li>
-  </ul>
+          <span><span class="title">Full Screen</span><span class="desc">Your entire monitor or a window</span></span>
+          <kbd>4</kbd>
+        </button>
+      </li>
+    </ul>
 
-  <p id="status" class="status" role="status" aria-live="polite"></p>
+    <p class="section-label">Video</p>
+    <ul class="modes">
+      <li>
+        <button class="mode" id="open-record">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/>
+          </svg>
+          <span><span class="title">Record Video</span><span class="desc">A tab or your desktop, with sound</span></span>
+          <kbd>5</kbd>
+        </button>
+      </li>
+    </ul>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <div class="footer-space"></div>
+  </section>
+
+  <!-- ================= Record settings pane ================= -->
+  <section id="view-record" hidden>
+    <header class="subheader">
+      <button id="back-btn" class="back-btn" title="Back" aria-label="Back">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1>Record video</h1>
+    </header>
+
+    <div class="pane">
+      <div class="source-picker" role="radiogroup" aria-label="What to record">
+        <label class="source">
+          <input type="radio" name="source" value="tab">
+          <span class="source-card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/>
+            </svg>
+            Record Tab
+          </span>
+        </label>
+        <label class="source">
+          <input type="radio" name="source" value="desktop">
+          <span class="source-card">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>
+            </svg>
+            Record Desktop
+          </span>
+        </label>
+      </div>
+
+      <label class="toggle-row">
+        <span><span class="title">Record mic sound</span><span class="desc">Your voice from the microphone</span></span>
+        <input id="opt-mic" class="switch" type="checkbox">
+      </label>
+      <label class="toggle-row">
+        <span><span id="sys-title" class="title">Record tab sound</span><span id="sys-desc" class="desc">Audio playing in this tab</span></span>
+        <input id="opt-sys" class="switch" type="checkbox">
+      </label>
+      <label class="toggle-row">
+        <span><span class="title">3-second countdown</span><span class="desc">Shown on the toolbar icon</span></span>
+        <input id="opt-countdown" class="switch" type="checkbox">
+      </label>
+
+      <p class="note">MP4 · full screen resolution · 30 fps</p>
+      <p id="record-status" class="status" style="margin: -4px 0 10px" role="status" aria-live="polite"></p>
+
+      <button id="start-btn" class="btn btn-primary">
+        <span class="rec-dot" aria-hidden="true"></span>
+        Start recording
+      </button>
+    </div>
+  </section>
+
+  <!-- ================= Recording in progress ================= -->
+  <section id="view-recording" hidden>
+    <header>
+      <img class="logo" src="icons/icon-48.png" alt="">
+      <h1>Snap Capture</h1>
+    </header>
+    <div id="live" class="live">
+      <div class="live-status"><span class="rec-dot" aria-hidden="true"></span><span id="live-label">Recording</span></div>
+      <div id="live-timer" class="timer">00:00</div>
+      <div class="live-actions">
+        <button id="pause-btn" class="btn btn-secondary">Pause</button>
+        <button id="stop-btn" class="btn btn-danger">Stop</button>
+      </div>
+    </div>
+  </section>
 
   <script src="popup.js"></script>
 </body>

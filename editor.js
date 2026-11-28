@@ -35,7 +35,7 @@ const ANNOTATIONS_KEY_PREFIX = 'annotations_';
 const PREFS_KEY = 'editor_prefs';
 const params = new URLSearchParams(location.search);
 
-const ACCENT = '#4f46e5';
+const ACCENT = '#2A3BFF';
 const LINE_HEIGHT = 1.25;
 const FONT_FAMILY = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const MAX_HISTORY = 100;
