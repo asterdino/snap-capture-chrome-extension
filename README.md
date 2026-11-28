@@ -1,1 +1,166 @@
-A lightweight Google Chrome extension to capture and edit screenshots.
+<div align="center">
+
+<img src="icons/icon-128.png" alt="Snap Capture icon" width="112" height="112">
+
+# Snap Capture
+
+**A lightweight Chrome extension to capture, annotate and record your screen.**
+
+Screenshots of the visible page, a selected area, the full scrolling page or your whole screen,
+an editor to mark them up, and video recording of a tab or your desktop, all in one small, fast extension.
+
+![Manifest V3](https://img.shields.io/badge/Manifest-V3-2A3BFF)
+![Vanilla JS](https://img.shields.io/badge/Vanilla-JavaScript-F7DF1E?logo=javascript&logoColor=black)
+![No build step](https://img.shields.io/badge/build-none-success)
+![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-4285F4?logo=googlechrome&logoColor=white)
+
+</div>
+
+---
+
+## ✨ Features
+
+### 📸 Screenshots
+| Mode | What it captures |
+| --- | --- |
+| **Visible Page** | Exactly what you can see in the current tab |
+| **Selected Area** | Drag a rectangle anywhere on the page |
+| **Full Page** | The whole page, top to bottom: it scrolls and stitches automatically |
+| **Full Screen** | Your entire monitor, or any single window |
+
+### ✏️ Editor
+Every capture opens in an editor tab with **Save PNG** and **Edit**.
+
+- **Tools:** pencil, rectangle, circle, arrow and text
+- **Style:** colour swatches plus a custom picker, and a size slider
+- **Fully editable:** move, resize, recolour or retype any annotation at any time, even after reopening the tab
+- **Undo / redo**, delete, and fit-to-window or 100% zoom
+- **Save PNG** merges your annotations into a full-resolution image
+
+### 🎥 Video recording
+- **Record Tab** or **Record Desktop** (whole screen or a single window)
+- **Record mic sound** and **Record tab sound / desktop sound**, mixed into one audio track
+- Optional **3-second countdown**, plus **pause / resume**
+- **MP4** (H.264 + AAC) at full screen resolution, 30 fps
+- Preview the recording, then **Save MP4** or discard it
+
+### 🪶 Lightweight by design
+Nothing runs in the background when you're not using it. There are no content scripts on your pages and no background timers; the recorder window only exists while you record.
+
+---
+
+## 🚀 Installation
+
+Snap Capture has no build step. You load the folder straight into Chrome.
+
+1. **Download** this repository: click **Code → Download ZIP** and unzip it, or clone it:
+   ```bash
+   git clone https://github.com/asterdino/snap-capture.git
+   ```
+2. Open **`chrome://extensions`** in Chrome.
+3. Turn on **Developer mode** (top-right toggle).
+4. Click **Load unpacked** and select the `snap-capture` folder.
+5. Click the 🧩 puzzle icon in the toolbar and **pin** Snap Capture.
+
+> **Updating:** after pulling new changes, click ↻ on the extension's card in `chrome://extensions`.
+
+---
+
+## 📖 Usage
+
+Click the **Snap Capture** icon in your toolbar to open the menu.
+
+### Take a screenshot
+| Action | How |
+| --- | --- |
+| Visible Page | Click it, or press <kbd>1</kbd> |
+| Selected Area | Press <kbd>2</kbd>, then drag on the page. <kbd>Esc</kbd> or right-click cancels |
+| Full Page | Press <kbd>3</kbd> and wait while the page scrolls |
+| Full Screen | Press <kbd>4</kbd>, then choose a screen or window |
+
+The capture opens in a new tab. Click **Save PNG** to download it, or **Edit** to annotate it first.
+
+### Annotate in the editor
+1. Click **Edit** to show the toolbar.
+2. Pick a tool and draw on the image.
+3. To change something later, switch to **Select** (<kbd>V</kbd>) and click it:
+   - **Drag** to move it
+   - **Drag a handle** to resize it
+   - **Double-click** text to retype it
+   - Choose a **colour or size** to restyle it
+4. Click **Save PNG**. Your annotations are flattened into the downloaded image.
+
+<details>
+<summary><b>Editor keyboard shortcuts</b></summary>
+
+| Key | Action |
+| --- | --- |
+| <kbd>E</kbd> | Start editing |
+| <kbd>V</kbd> <kbd>P</kbd> <kbd>R</kbd> <kbd>O</kbd> <kbd>A</kbd> <kbd>T</kbd> | Select, Pencil, Rectangle, Circle, Arrow, Text |
+| <kbd>Shift</kbd> + drag | Perfect square / circle, or snap an arrow to 45° |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Redo |
+| <kbd>Delete</kbd> | Delete the selected annotation |
+| Arrow keys | Nudge the selection (<kbd>Shift</kbd> for 10 px) |
+| <kbd>Enter</kbd> | Edit the selected text |
+| <kbd>Esc</kbd> | Deselect, then exit edit mode |
+| <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save PNG |
+
+While typing text: <kbd>Enter</kbd> confirms, <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a new line, and <kbd>Esc</kbd> cancels.
+</details>
+
+### Record a video
+1. Click **Record Video** (or press <kbd>5</kbd>).
+2. Choose **Record Tab** or **Record Desktop**.
+3. Turn on the sound you want: **mic**, and **tab** or **desktop** sound.
+4. Click **Start recording**.
+   - **Desktop:** pick a screen or window. To include system sound, tick **"Share system audio"** in Chrome's picker.
+5. To stop, use any of these:
+   - the **Snap Capture toolbar icon**, which shows a red **REC** badge with Pause and Stop
+   - the small recorder window
+   - Chrome's own **"Stop sharing"** bar
+6. Preview the video and click **Save MP4**.
+
+---
+
+## 🔒 Permissions & privacy
+
+Everything happens **locally in your browser**. Nothing is uploaded, and there's no tracking or analytics.
+
+| Permission | Why it's needed |
+| --- | --- |
+| `activeTab` | Capture the tab you're on, only when you click the extension |
+| `scripting` | Show the area-selection overlay and scroll the page for full-page captures |
+| `desktopCapture` | Full Screen screenshots and desktop recording |
+| `tabCapture` | Recording a tab's video and sound |
+| `storage`, `unlimitedStorage` | Keep your recent captures and annotations so the editor can reopen them |
+
+Only your **10 most recent captures** are kept; older ones are removed automatically.
+
+---
+
+## ⚠️ Known limitations
+
+- Chrome doesn't allow extensions on `chrome://` pages or the Chrome Web Store, so Selected Area, Full Page and Record Tab are disabled there.
+- Full Page scrolls the main window, so pages that scroll inside an inner panel may capture only one screen.
+- Very tall pages are trimmed at Chrome's maximum canvas size (about 32,000 px).
+- **Desktop sound** works on Windows and ChromeOS; macOS doesn't let Chrome capture system audio.
+- Recordings are held in memory until saved. Very long recordings at high resolution use a lot of RAM (roughly 3–4 GB per hour at 1080p).
+- MP4 recording needs a recent Chrome version; older versions fall back to WebM automatically.
+
+---
+
+## 🗂️ Project structure
+
+```
+snap-capture/
+├── manifest.json     Extension manifest (MV3)
+├── background.js     Service worker: captures, crops, stitches, starts recordings
+├── content.js        Injected on demand: area-selection overlay and full-page scrolling
+├── popup.html/.js    Toolbar menu and recording settings
+├── editor.html/.js   Screenshot viewer, annotation editor and PNG export
+├── recorder.html/.js Recorder window: capture, audio mixing, MP4 encoding and preview
+└── icons/            Extension icons (icon.svg is the source)
+```
+
+Built with plain HTML, CSS and JavaScript: no frameworks, no dependencies, no build tools.
