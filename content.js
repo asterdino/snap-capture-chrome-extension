@@ -178,9 +178,15 @@
       // the dark tint would end up in the screenshot.
       await nextPaint();
       await sleep(40);
-      chrome.runtime
-        .sendMessage({ type: 'area:selected', rect: selection, viewportWidth: window.innerWidth })
-        .catch((err) => console.warn('[Snap Capture] area capture failed:', err));
+      // Show any failure on the page instead of failing silently.
+      try {
+        const response = await chrome.runtime.sendMessage({
+          type: 'area:selected', rect: selection, viewportWidth: window.innerWidth,
+        });
+        if (response && !response.ok) showPageToast(response.error || 'Capture failed.');
+      } catch (err) {
+        showPageToast(err?.message || 'Capture failed.');
+      }
     }
 
     function cancel() {
@@ -257,6 +263,20 @@
   /* ---------------------------------------------------------------- */
   /* Utilities                                                         */
   /* ---------------------------------------------------------------- */
+
+  /** Small self-removing error message, isolated from page CSS. */
+  function showPageToast(text) {
+    const host = document.createElement('div');
+    host.style.cssText = 'all:initial;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;';
+    const root = host.attachShadow({ mode: 'closed' });
+    const box = document.createElement('div');
+    box.textContent = `Snap Capture: ${text}`;
+    box.style.cssText = 'max-width:480px;padding:10px 16px;border-radius:8px;background:#202124;color:#fff;' +
+      'font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3);';
+    root.appendChild(box);
+    (document.body || document.documentElement).appendChild(host);
+    setTimeout(() => host.remove(), 6000);
+  }
 
   function restoreStyleAttr(el, style) {
     if (style === null) el.removeAttribute('style');

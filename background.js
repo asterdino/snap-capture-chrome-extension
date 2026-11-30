@@ -20,6 +20,7 @@
 const EDITOR_PAGE = 'editor.html';
 const CAPTURE_KEY_PREFIX = 'capture_';
 const ANNOTATIONS_KEY_PREFIX = 'annotations_'; // + capture id, written by editor.js
+const INCOGNITO_SUFFIX = '_i'; // marks captures taken in incognito (see newCaptureId)
 const MAX_STORED_CAPTURES = 10;
 
 // chrome.tabs.captureVisibleTab is rate-limited to 2 calls per second.
@@ -37,6 +38,33 @@ const PICKER_SIZE = { width: 860, height: 640 };
 
 let lastCaptureAt = 0;
 let fullPageInProgress = false;
+
+/* ------------------------------------------------------------------ */
+/* Incognito                                                           */
+/* ------------------------------------------------------------------ */
+// The manifest uses "incognito": "split", so incognito windows get their own
+// copy of this worker and the editor opens inside the incognito window.
+// Incognito captures shouldn't outlive the session, so they're wiped:
+//   - by the incognito copy, when the last incognito window closes
+//   - by the regular copy at browser start-up, as a fallback
+// Both are event listeners only: nothing runs until the event fires.
+
+if (chrome.extension.inIncognitoContext) {
+  chrome.windows.onRemoved.addListener(async () => {
+    const windows = await chrome.windows.getAll();
+    if (!windows.some((w) => w.incognito)) await removeIncognitoCaptures();
+  });
+} else {
+  chrome.runtime.onStartup.addListener(removeIncognitoCaptures);
+}
+
+async function removeIncognitoCaptures() {
+  const keys = await getStorageKeys();
+  const ids = keys.filter((k) => k.startsWith(CAPTURE_KEY_PREFIX) && k.endsWith(INCOGNITO_SUFFIX));
+  if (ids.length) {
+    await chrome.storage.local.remove(ids.flatMap((id) => [id, ANNOTATIONS_KEY_PREFIX + id]));
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* Message routing                                                     */
@@ -107,11 +135,7 @@ async function startCapture(mode, tab) {
     case 'desktop':
       // The editor page shows the picker and grabs a frame itself.
       // `from` lets it bring the user's tab back to the front while capturing.
-      await chrome.tabs.create({
-        url: chrome.runtime.getURL(`${EDITOR_PAGE}?mode=desktop&from=${tab.id}`),
-        index: tab.index + 1,
-        openerTabId: tab.id,
-      });
+      await openTabNextTo(tab, chrome.runtime.getURL(`${EDITOR_PAGE}?mode=desktop&from=${tab.id}`));
       return {};
 
     default:
@@ -311,18 +335,44 @@ async function startRecording(options, tab) {
 /** Store the image and open editor.html right next to the source tab. */
 async function openEditor(dataUrl, tab, { source, note } = {}) {
   const createdAt = Date.now();
-  const id = `${CAPTURE_KEY_PREFIX}${createdAt}`;
+  const id = newCaptureId(createdAt);
 
   await chrome.storage.local.set({
     [id]: { dataUrl, source, note, createdAt, pageTitle: tab.title, pageUrl: tab.url },
   });
   await pruneOldCaptures();
 
-  await chrome.tabs.create({
-    url: chrome.runtime.getURL(`${EDITOR_PAGE}?id=${id}`),
-    index: tab.index + 1,
-    openerTabId: tab.id,
-  });
+  await openTabNextTo(tab, chrome.runtime.getURL(`${EDITOR_PAGE}?id=${id}`));
+}
+
+/**
+ * Open an extension page right after the source tab. If Chrome refuses that
+ * placement (e.g. the source tab is in a window the page can't open in),
+ * fall back to a plain new tab instead of failing the whole capture.
+ */
+async function openTabNextTo(tab, url) {
+  try {
+    await chrome.tabs.create({ url, index: tab.index + 1, openerTabId: tab.id });
+  } catch (err) {
+    console.warn('[Snap Capture] opening next to source tab failed, using a plain tab:', err);
+    await chrome.tabs.create({ url });
+  }
+}
+
+/**
+ * Storage key for a new capture. Captures taken in incognito get an "_i"
+ * suffix so they can be wiped when the incognito session ends. The
+ * timestamp stays first, so keys still sort oldest → newest.
+ */
+function newCaptureId(timestamp = Date.now()) {
+  return `${CAPTURE_KEY_PREFIX}${timestamp}${chrome.extension.inIncognitoContext ? INCOGNITO_SUFFIX : ''}`;
+}
+
+async function getStorageKeys() {
+  // getKeys() (Chrome 130+) avoids loading every stored image into memory.
+  return chrome.storage.local.getKeys
+    ? chrome.storage.local.getKeys()
+    : Object.keys(await chrome.storage.local.get(null));
 }
 
 /**
@@ -331,10 +381,7 @@ async function openEditor(dataUrl, tab, { source, note } = {}) {
  * by the editor; it is removed together with its capture.
  */
 async function pruneOldCaptures() {
-  // getKeys() (Chrome 130+) avoids loading every stored image into memory.
-  const keys = chrome.storage.local.getKeys
-    ? await chrome.storage.local.getKeys()
-    : Object.keys(await chrome.storage.local.get(null));
+  const keys = await getStorageKeys();
 
   const captureKeys = keys.filter((k) => k.startsWith(CAPTURE_KEY_PREFIX)).sort();
   const kept = new Set(captureKeys.slice(-MAX_STORED_CAPTURES));

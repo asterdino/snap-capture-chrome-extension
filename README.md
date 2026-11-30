@@ -9,6 +9,7 @@
 Screenshots of the visible page, a selected area, the full scrolling page or your whole screen,
 an editor to mark them up, and video recording of a tab or your desktop, all in one small, fast extension.
 
+![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-2A3BFF)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-2A3BFF)
 ![Vanilla JS](https://img.shields.io/badge/Vanilla-JavaScript-F7DF1E?logo=javascript&logoColor=black)
 ![No build step](https://img.shields.io/badge/build-none-success)
@@ -34,7 +35,8 @@ Every capture opens in an editor tab with **Save PNG** and **Edit**.
 - **Tools:** pencil, rectangle, circle, arrow and text
 - **Style:** colour swatches plus a custom picker, and a size slider
 - **Fully editable:** move, resize, recolour or retype any annotation at any time, even after reopening the tab
-- **Undo / redo**, delete, and fit-to-window or 100% zoom
+- **Crop:** frame just the part you need. It's non-destructive, so you can re-crop or undo back to the original at any time
+- **Undo / redo** for every change, including crops, plus delete and fit-to-window or 100% zoom
 - **Save PNG** merges your annotations into a full-resolution image
 
 ### 🎥 Video recording
@@ -90,15 +92,24 @@ The capture opens in a new tab. Click **Save PNG** to download it, or **Edit** t
    - Choose a **colour or size** to restyle it
 4. Click **Save PNG**. Your annotations are flattened into the downloaded image.
 
+### Crop
+1. In edit mode, click the **Crop** button (it sits on its own, after the drawing tools) or press <kbd>C</kbd>. A glowing frame shows that crop mode is on.
+2. Drag on the image to draw the crop box. Drag its handles to resize it, or drag inside it to move it.
+3. Click **Apply crop** (or press <kbd>Enter</kbd>). **Cancel** (<kbd>Esc</kbd>) leaves without changes, and **Reset** returns the box to the full image.
+4. Done and Save PNG come back, and Save PNG now saves only the cropped area, with your annotations.
+
+Changed your mind? Press <kbd>Ctrl</kbd> + <kbd>Z</kbd> to step back one change at a time, all the way to the original screenshot.
+
 <details>
 <summary><b>Editor keyboard shortcuts</b></summary>
 
 | Key | Action |
 | --- | --- |
 | <kbd>E</kbd> | Start editing |
+| <kbd>C</kbd> | Crop (<kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels) |
 | <kbd>V</kbd> <kbd>P</kbd> <kbd>R</kbd> <kbd>O</kbd> <kbd>A</kbd> <kbd>T</kbd> | Select, Pencil, Rectangle, Circle, Arrow, Text |
 | <kbd>Shift</kbd> + drag | Perfect square / circle, or snap an arrow to 45° |
-| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo (also undoes crops; works outside edit mode too) |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Redo |
 | <kbd>Delete</kbd> | Delete the selected annotation |
 | Arrow keys | Nudge the selection (<kbd>Shift</kbd> for 10 px) |
@@ -136,6 +147,10 @@ Everything happens **locally in your browser**. Nothing is uploaded, and there's
 | `storage`, `unlimitedStorage` | Keep your recent captures and annotations so the editor can reopen them |
 
 Only your **10 most recent captures** are kept; older ones are removed automatically.
+
+### Incognito
+Snap Capture works in incognito once you allow it: `chrome://extensions` → Snap Capture → **Details** → **Allow in Incognito**.
+In incognito, the editor and recorder open inside the incognito window. Screenshots taken there are **deleted automatically** when you close your last incognito window, or at the next browser start as a fallback.
 
 ---
 

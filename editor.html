@@ -225,6 +225,25 @@
     body.editing .canvas-wrap { cursor: default; }
     body.editing #overlay { pointer-events: auto; }
 
+    /* ---------- Crop mode ---------- */
+    .crop-actions { display: none; }
+    body.cropping .crop-actions { display: flex; }
+    body.cropping .main-actions { display: none; }
+
+    /* Glowing border = "cropping is on" */
+    body.cropping .canvas-wrap {
+      box-shadow: 0 0 0 2px var(--accent), 0 0 26px 6px rgba(42, 59, 255, .55);
+      animation: crop-glow 1.4s ease-in-out infinite alternate;
+    }
+    @keyframes crop-glow {
+      from { box-shadow: 0 0 0 2px var(--accent), 0 0 14px 2px rgba(42, 59, 255, .35); }
+      to   { box-shadow: 0 0 0 2px var(--accent), 0 0 30px 8px rgba(42, 59, 255, .65); }
+    }
+    @media (prefers-reduced-motion: reduce) { body.cropping .canvas-wrap { animation: none; } }
+
+    /* Other tools are paused while cropping */
+    body.cropping .annotate-bar > :not(.crop-group):not(.zoom-btn) { opacity: .35; pointer-events: none; }
+
     /* In-place text editor shown while typing on the image */
     .text-editor {
       position: absolute;
@@ -303,7 +322,17 @@
         </div>
       </div>
 
-      <div class="actions">
+      <!-- Shown only while cropping, in place of Done / Save PNG -->
+      <div class="actions crop-actions">
+        <button id="crop-cancel-btn" class="btn btn-secondary" title="Cancel (Esc)">Cancel</button>
+        <button id="crop-reset-btn" class="btn btn-secondary" title="Back to the full image">Reset</button>
+        <button id="crop-apply-btn" class="btn btn-primary" title="Apply crop (Enter)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+          Apply crop
+        </button>
+      </div>
+
+      <div class="actions main-actions">
         <button id="edit-btn" class="btn btn-secondary" disabled title="Edit (E)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>
@@ -339,6 +368,15 @@
         </button>
         <button class="tool" data-tool="text" title="Text (T)" aria-label="Text">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>
+        </button>
+      </div>
+
+      <span class="sep" aria-hidden="true"></span>
+
+      <!-- Crop lives in its own group, apart from the drawing tools -->
+      <div class="group crop-group">
+        <button id="crop-btn" class="tool" title="Crop (C)" aria-label="Crop" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
         </button>
       </div>
 

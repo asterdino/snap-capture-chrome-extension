@@ -28,6 +28,14 @@
  * Shapes are saved to chrome.storage.local under `annotations_<captureId>`,
  * so reopening or reloading the capture brings them back still editable.
  * Save PNG draws the screenshot plus all shapes onto one canvas.
+ *
+ * Crop
+ * ----
+ * Cropping is non-destructive: `editor.crop` ({ x, y, w, h } in image px, or
+ * null) only changes which part of the image is shown and saved. The <img>
+ * shows the region via CSS `object-view-box` and the annotation canvas is
+ * resized to it, so nothing is re-encoded until Save. The crop is part of
+ * every undo snapshot, so Ctrl+Z steps back through crops to the original.
  */
 
 const CAPTURE_KEY_PREFIX = 'capture_';
@@ -62,6 +70,10 @@ const ui = {
   redoBtn: document.getElementById('redo-btn'),
   deleteBtn: document.getElementById('delete-btn'),
   zoomBtn: document.getElementById('zoom-btn'),
+  cropBtn: document.getElementById('crop-btn'),
+  cropApplyBtn: document.getElementById('crop-apply-btn'),
+  cropCancelBtn: document.getElementById('crop-cancel-btn'),
+  cropResetBtn: document.getElementById('crop-reset-btn'),
   toast: document.getElementById('toast'),
 };
 
@@ -81,12 +93,18 @@ const editor = {
   shapes: [],
   nextId: 1,
   selectedId: null,
-  undoStack: [],        // JSON snapshots of `shapes`
+  undoStack: [],        // JSON snapshots of { shapes, crop }
   redoStack: [],
   pendingSnapshot: null,// "before" snapshot of a change in progress
   drag: null,           // current pointer interaction
   textEdit: null,       // { shape, isNew, original, el } while typing
+  crop: null,           // applied crop { x, y, w, h } in image px, or null
+  cropping: null,       // while crop mode is on: { rect, drag }
+  view: { x: 0, y: 0, w: 0, h: 0 }, // image region currently on screen
 };
+
+/** Full screenshot size in pixels (set when the image loads). */
+let imageSize = { w: 0, h: 0 };
 
 /* ================================================================== */
 /* Wiring                                                              */
@@ -109,6 +127,10 @@ ui.sizeInput.addEventListener('change', () => { commitChange(); savePrefs(); });
 ui.undoBtn.addEventListener('click', undo);
 ui.redoBtn.addEventListener('click', redo);
 ui.deleteBtn.addEventListener('click', deleteSelected);
+ui.cropBtn.addEventListener('click', () => (editor.cropping ? cancelCrop() : enterCropMode()));
+ui.cropApplyBtn.addEventListener('click', applyCrop);
+ui.cropCancelBtn.addEventListener('click', cancelCrop);
+ui.cropResetBtn.addEventListener('click', resetCropRect);
 
 ui.overlay.addEventListener('pointerdown', onPointerDown);
 ui.overlay.addEventListener('pointermove', onPointerMove);
@@ -157,10 +179,7 @@ function showCapture(id, record) {
 
   ui.image.onload = async () => {
     const { naturalWidth: w, naturalHeight: h } = ui.image;
-
-    // The annotation canvas matches the screenshot pixel-for-pixel.
-    ui.overlay.width = w;
-    ui.overlay.height = h;
+    imageSize = { w, h };
     // One "size" step ≈ 1 CSS px on a typical screenshot; scale up for huge images.
     editor.unit = Math.max(1, w / 1600);
 
@@ -171,11 +190,8 @@ function showCapture(id, record) {
     ui.saveBtn.disabled = false;
     ui.editBtn.disabled = false;
 
-    ui.meta.textContent = [
-      record.source,
-      `${w} × ${h} px`,
-      formatTime(record.createdAt),
-    ].filter(Boolean).join('  ·  ');
+    // Show the saved crop (if any) and size the annotation canvas to match.
+    applyView();
     if (record.pageTitle) ui.meta.title = `${record.pageTitle}\n${record.pageUrl || ''}`;
 
     document.title = `${record.source || 'Screenshot'} · Snap Capture`;
@@ -234,7 +250,8 @@ async function runDesktopCapture() {
 
   // 4. Persist it like the other modes, so reloading this tab still works.
   const record = { dataUrl, source: 'Full screen', createdAt: Date.now() };
-  const id = `${CAPTURE_KEY_PREFIX}${record.createdAt}`;
+  // "_i" marks incognito captures so they're wiped with the session (see background.js).
+  const id = `${CAPTURE_KEY_PREFIX}${record.createdAt}${chrome.extension.inIncognitoContext ? '_i' : ''}`;
   await chrome.storage.local.set({ [id]: record });
   history.replaceState(null, '', `?id=${id}`);
 
@@ -289,6 +306,7 @@ async function frameFromVideo(stream) {
 async function saveImage() {
   if (!capture) return;
   commitTextEdit(); // include text that is still being typed
+  if (editor.cropping) applyCrop(); // Ctrl+S mid-crop: keep what's framed
 
   try {
     const blob = await renderMergedPng();
@@ -310,13 +328,15 @@ async function saveImage() {
 }
 
 async function renderMergedPng() {
-  // No annotations: hand back the original bytes untouched.
-  if (!editor.shapes.length) return (await fetch(capture.dataUrl)).blob();
+  // No annotations and no crop: hand back the original bytes untouched.
+  if (!editor.shapes.length && !editor.crop) return (await fetch(capture.dataUrl)).blob();
 
+  const region = editor.crop || fullImageRect();
   const canvas = document.createElement('canvas');
-  canvas.width = ui.image.naturalWidth;
-  canvas.height = ui.image.naturalHeight;
+  canvas.width = region.w;
+  canvas.height = region.h;
   const out = canvas.getContext('2d');
+  out.translate(-region.x, -region.y); // only the cropped region lands on the canvas
   out.drawImage(ui.image, 0, 0);
   for (const shape of editor.shapes) drawShape(out, shape); // no selection handles
 
@@ -332,6 +352,7 @@ async function renderMergedPng() {
 function setEditMode(on) {
   if (!capture) return;
   if (!on) {
+    if (editor.cropping) cancelCrop();
     commitTextEdit();
     select(null);
   }
@@ -438,10 +459,10 @@ function deleteSelected() {
 }
 
 /* ================================================================== */
-/* Undo / redo (snapshots of the shape list)                           */
+/* Undo / redo (snapshots of shapes + crop)                            */
 /* ================================================================== */
 
-function snapshot() { return JSON.stringify(editor.shapes); }
+function snapshot() { return JSON.stringify({ shapes: editor.shapes, crop: editor.crop }); }
 
 /** Remember the state before a change. Safe to call repeatedly. */
 function beginChange() {
@@ -465,13 +486,19 @@ function undo() { stepHistory(editor.undoStack, editor.redoStack); }
 function redo() { stepHistory(editor.redoStack, editor.undoStack); }
 
 function stepHistory(from, to) {
+  if (editor.cropping) { cancelCrop(); return; } // first Ctrl+Z just leaves crop mode
   commitTextEdit();
   commitChange();
   if (!from.length) return;
   to.push(snapshot());
-  editor.shapes = JSON.parse(from.pop());
+  const state = JSON.parse(from.pop());
+  const cropChanged = JSON.stringify(state.crop) !== JSON.stringify(editor.crop);
+  editor.shapes = state.shapes;
+  editor.crop = state.crop;
   if (!getSelected()) editor.selectedId = null;
   ui.deleteBtn.disabled = !getSelected();
+  applyView();
+  if (cropChanged) showToast(editor.crop ? 'Crop changed' : 'Back to the original image');
   afterChange();
 }
 
@@ -486,11 +513,11 @@ function afterChange() {
 /* Pointer interaction                                                 */
 /* ================================================================== */
 
-/** Convert a pointer event to image-pixel coordinates. */
+/** Convert a pointer event to image-pixel coordinates (of the full image). */
 function toImagePoint(e) {
   const r = ui.overlay.getBoundingClientRect();
   const k = ui.overlay.width / r.width;
-  return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k };
+  return { x: (e.clientX - r.left) * k + editor.view.x, y: (e.clientY - r.top) * k + editor.view.y };
 }
 
 /** Screen pixels per image pixel (used to keep handles a constant size on screen). */
@@ -502,6 +529,7 @@ function displayScale() {
 function onPointerDown(e) {
   if (!editor.active || e.button !== 0) return;
   e.preventDefault();
+  if (editor.cropping) return cropPointerDown(e);
 
   // A click outside the text being typed just finishes that text.
   if (editor.textEdit) { commitTextEdit(); return; }
@@ -574,6 +602,7 @@ function beginDrag(e, drag) {
 
 function onPointerMove(e) {
   if (!editor.active) return;
+  if (editor.cropping) return cropPointerMove(e);
   const p = toImagePoint(e);
   const drag = editor.drag;
 
@@ -589,6 +618,7 @@ function onPointerMove(e) {
 }
 
 function onPointerUp(e) {
+  if (editor.cropping) return cropPointerUp(e);
   const drag = editor.drag;
   if (!drag) return;
   editor.drag = null;
@@ -607,7 +637,7 @@ function onPointerUp(e) {
 }
 
 function onDoubleClick(e) {
-  if (!editor.active || editor.textEdit) return;
+  if (!editor.active || editor.textEdit || editor.cropping) return;
   const hit = findShapeAt(toImagePoint(e), { types: ['text'] });
   if (hit) { select(hit.id); startTextEdit(hit, false); }
 }
@@ -882,8 +912,8 @@ function layoutTextEditor() {
   const { shape, el } = te;
   const k = displayScale();
   Object.assign(el.style, {
-    left: `${shape.x * k}px`,
-    top: `${shape.y * k}px`,
+    left: `${(shape.x - editor.view.x) * k}px`,
+    top: `${(shape.y - editor.view.y) * k}px`,
     font: fontString(shape.fontSize * k),
     lineHeight: String(LINE_HEIGHT),
     color: shape.color,
@@ -932,12 +962,17 @@ function requestRender() {
 
 function render() {
   renderQueued = false;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ui.overlay.width, ui.overlay.height);
+  // Shapes use full-image coordinates; shift so the visible region starts at 0,0.
+  ctx.setTransform(1, 0, 0, 1, -editor.view.x, -editor.view.y);
 
   const editing = editor.textEdit?.shape;
   for (const shape of editor.shapes) {
     if (shape !== editing) drawShape(ctx, shape);
   }
+
+  if (editor.cropping) { drawCropOverlay(ctx); return; }
 
   const selected = getSelected();
   if (editor.active && selected && selected !== editing) drawSelection(ctx, selected);
@@ -1055,6 +1090,239 @@ function drawSelection(c, s) {
 }
 
 /* ================================================================== */
+/* Crop                                                                */
+/* ================================================================== */
+
+function fullImageRect() {
+  return { x: 0, y: 0, w: imageSize.w, h: imageSize.h };
+}
+
+/**
+ * Show the right part of the image: everything while cropping (so the crop
+ * box can grow back out), otherwise the applied crop. Resizes the annotation
+ * canvas to the visible region.
+ */
+function applyView() {
+  const v = editor.cropping || !editor.crop ? fullImageRect() : editor.crop;
+  editor.view = { ...v };
+
+  const isFull = v.x === 0 && v.y === 0 && v.w === imageSize.w && v.h === imageSize.h;
+  ui.image.style.objectViewBox = isFull
+    ? ''
+    : `inset(${v.y}px ${imageSize.w - v.x - v.w}px ${imageSize.h - v.y - v.h}px ${v.x}px)`;
+
+  if (ui.overlay.width !== v.w) ui.overlay.width = v.w;
+  if (ui.overlay.height !== v.h) ui.overlay.height = v.h;
+
+  updateMeta();
+  layoutTextEditor();
+  requestRender();
+}
+
+function updateMeta() {
+  if (!capture) return;
+  const size = editor.crop || fullImageRect();
+  ui.meta.textContent = [
+    capture.source,
+    `${size.w} × ${size.h} px${editor.crop ? ' (cropped)' : ''}`,
+    formatTime(capture.createdAt),
+  ].filter(Boolean).join('  ·  ');
+}
+
+function enterCropMode() {
+  if (!capture || editor.cropping) return;
+  if (!editor.active) setEditMode(true);
+  commitTextEdit();
+  commitChange();
+  select(null);
+
+  editor.cropping = { rect: { ...(editor.crop || fullImageRect()) }, drag: null };
+  document.body.classList.add('cropping');
+  ui.cropBtn.setAttribute('aria-pressed', 'true');
+  ui.overlay.style.cursor = 'crosshair';
+  applyView();
+  ui.cropApplyBtn.focus();
+}
+
+function exitCropMode() {
+  editor.cropping = null;
+  document.body.classList.remove('cropping');
+  ui.cropBtn.setAttribute('aria-pressed', 'false');
+  ui.overlay.style.cursor = baseCursor();
+  applyView();
+}
+
+/** Commit the crop box as one undoable step. A full-image box removes the crop. */
+function applyCrop() {
+  if (!editor.cropping) return;
+  const r = clampCropRect(editor.cropping.rect);
+  const isFull = r.x === 0 && r.y === 0 && r.w === imageSize.w && r.h === imageSize.h;
+
+  beginChange();
+  editor.crop = isFull ? null : r;
+  exitCropMode();
+  commitChange();
+  showToast(isFull ? 'Showing the full image' : `Cropped to ${r.w} × ${r.h} — Ctrl+Z to undo`);
+}
+
+function cancelCrop() {
+  if (editor.cropping) exitCropMode();
+}
+
+/** Crop box back to the whole screenshot (Apply then removes the crop). */
+function resetCropRect() {
+  if (!editor.cropping) return;
+  editor.cropping.rect = fullImageRect();
+  requestRender();
+}
+
+/** Whole pixels, inside the image, at least 1×1. */
+function clampCropRect(r) {
+  const x = clamp(Math.round(r.x), 0, imageSize.w - 1);
+  const y = clamp(Math.round(r.y), 0, imageSize.h - 1);
+  return {
+    x, y,
+    w: clamp(Math.round(r.w), 1, imageSize.w - x),
+    h: clamp(Math.round(r.h), 1, imageSize.h - y),
+  };
+}
+
+function clampToImage(p) {
+  return { x: clamp(p.x, 0, imageSize.w), y: clamp(p.y, 0, imageSize.h) };
+}
+
+function cropPointerDown(e) {
+  const p = toImagePoint(e);
+  const rect = editor.cropping.rect;
+  const box = { type: 'rect', ...rect };
+  const handle = hitHandle(box, p);
+
+  // A box covering the whole image can't move, so dragging inside it draws a new one.
+  const coversImage = rect.w >= imageSize.w - 1 && rect.h >= imageSize.h - 1;
+
+  let drag;
+  if (handle) drag = { kind: 'resize', handle: handle.id, orig: { ...rect } };
+  else if (!coversImage && pointInBounds(p, rect, 0)) drag = { kind: 'move', start: p, orig: { ...rect } };
+  else drag = { kind: 'new', start: clampToImage(p), orig: { ...rect } }; // drag a fresh box
+
+  editor.cropping.drag = drag;
+  ui.overlay.setPointerCapture(e.pointerId);
+}
+
+function cropPointerMove(e) {
+  const p = toImagePoint(e);
+  const crop = editor.cropping;
+  const drag = crop.drag;
+
+  if (!drag) { updateCropCursor(p); return; }
+
+  if (drag.kind === 'move') {
+    const { orig } = drag;
+    crop.rect = {
+      ...orig,
+      x: clamp(orig.x + p.x - drag.start.x, 0, imageSize.w - orig.w),
+      y: clamp(orig.y + p.y - drag.start.y, 0, imageSize.h - orig.h),
+    };
+  } else if (drag.kind === 'new') {
+    const q = clampToImage(p);
+    crop.rect = {
+      x: Math.min(drag.start.x, q.x), y: Math.min(drag.start.y, q.y),
+      w: Math.abs(q.x - drag.start.x), h: Math.abs(q.y - drag.start.y),
+    };
+  } else {
+    // Resize: move the dragged edges, clamped to the image.
+    const q = clampToImage(p);
+    const o = drag.orig;
+    let left = o.x, right = o.x + o.w, top = o.y, bottom = o.y + o.h;
+    if (drag.handle.includes('w')) left = q.x;
+    if (drag.handle.includes('e')) right = q.x;
+    if (drag.handle.includes('n')) top = q.y;
+    if (drag.handle.includes('s')) bottom = q.y;
+    crop.rect = {
+      x: Math.min(left, right), y: Math.min(top, bottom),
+      w: Math.abs(right - left), h: Math.abs(bottom - top),
+    };
+  }
+  requestRender();
+}
+
+function cropPointerUp(e) {
+  const crop = editor.cropping;
+  const drag = crop?.drag;
+  if (!drag) return;
+  crop.drag = null;
+  if (ui.overlay.hasPointerCapture(e.pointerId)) ui.overlay.releasePointerCapture(e.pointerId);
+
+  // Ignore accidental clicks / slivers: keep the previous box.
+  const min = 8 / displayScale();
+  if (crop.rect.w < min || crop.rect.h < min) crop.rect = drag.orig;
+  requestRender();
+}
+
+function updateCropCursor(p) {
+  const rect = editor.cropping.rect;
+  const coversImage = rect.w >= imageSize.w - 1 && rect.h >= imageSize.h - 1;
+  const handle = hitHandle({ type: 'rect', ...rect }, p);
+  ui.overlay.style.cursor = handle
+    ? HANDLE_CURSORS[handle.id]
+    : !coversImage && pointInBounds(p, rect, 0) ? 'move' : 'crosshair';
+}
+
+/** Dim outside the crop box, white frame, rule-of-thirds guides, handles, size. */
+function drawCropOverlay(c) {
+  const r = editor.cropping.rect;
+  const px = 1 / displayScale(); // one screen pixel, in image pixels
+  c.save();
+
+  c.fillStyle = 'rgba(15, 17, 26, .55)';
+  c.beginPath();
+  c.rect(0, 0, imageSize.w, imageSize.h);
+  c.rect(r.x, r.y, r.w, r.h);
+  c.fill('evenodd');
+
+  c.strokeStyle = 'rgba(255, 255, 255, .45)';
+  c.lineWidth = px;
+  c.beginPath();
+  for (const t of [1 / 3, 2 / 3]) {
+    c.moveTo(r.x + r.w * t, r.y); c.lineTo(r.x + r.w * t, r.y + r.h);
+    c.moveTo(r.x, r.y + r.h * t); c.lineTo(r.x + r.w, r.y + r.h * t);
+  }
+  c.stroke();
+
+  c.strokeStyle = '#ffffff';
+  c.lineWidth = 2 * px;
+  c.strokeRect(r.x, r.y, r.w, r.h);
+
+  const size = 10 * px;
+  c.fillStyle = '#ffffff';
+  c.strokeStyle = ACCENT;
+  c.lineWidth = 1.5 * px;
+  for (const h of getHandles({ type: 'rect', ...r })) {
+    c.beginPath();
+    c.rect(h.x - size / 2, h.y - size / 2, size, size);
+    c.fill();
+    c.stroke();
+  }
+
+  // Size label, above the box (or just inside it near the top edge).
+  const label = `${Math.round(r.w)} × ${Math.round(r.h)}`;
+  c.font = `600 ${12 * px}px ${FONT_FAMILY}`;
+  const lw = c.measureText(label).width + 12 * px;
+  const lh = 20 * px;
+  const lx = r.x;
+  const ly = r.y - lh - 6 * px >= 0 ? r.y - lh - 6 * px : r.y + 6 * px;
+  c.fillStyle = ACCENT;
+  c.beginPath();
+  c.roundRect(lx + (ly > r.y ? 6 * px : 0), ly, lw, lh, 4 * px);
+  c.fill();
+  c.fillStyle = '#ffffff';
+  c.textBaseline = 'middle';
+  c.fillText(label, lx + (ly > r.y ? 12 * px : 6 * px), ly + lh / 2);
+
+  c.restore();
+}
+
+/* ================================================================== */
 /* Persistence                                                         */
 /* ================================================================== */
 
@@ -1066,6 +1334,7 @@ async function loadAnnotations() {
     editor.shapes = saved.shapes;
     editor.nextId = saved.shapes.reduce((max, s) => Math.max(max, s.id), 0) + 1;
   }
+  if (saved?.crop) editor.crop = saved.crop;
 }
 
 let saveTimer = null;
@@ -1079,8 +1348,11 @@ async function saveAnnotations() {
   if (!captureId) return;
   const key = ANNOTATIONS_KEY_PREFIX + captureId;
   try {
-    if (editor.shapes.length) await chrome.storage.local.set({ [key]: { version: 1, shapes: editor.shapes } });
-    else await chrome.storage.local.remove(key);
+    if (editor.shapes.length || editor.crop) {
+      await chrome.storage.local.set({ [key]: { version: 2, shapes: editor.shapes, crop: editor.crop } });
+    } else {
+      await chrome.storage.local.remove(key);
+    }
   } catch (err) {
     console.warn('[Snap Capture] could not save annotations:', err);
   }
@@ -1118,14 +1390,25 @@ function onKeyDown(e) {
   if (e.target.closest('input, textarea')) return;
   if (e.target.closest('button') && (key === 'enter' || key === ' ')) return;
 
+  // Undo / redo work in and out of edit mode (e.g. Ctrl+Z to undo a crop).
+  if (mod && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && key === 'y') { e.preventDefault(); redo(); return; }
+
   if (!editor.active) {
     if (key === 'e' && !mod && !e.altKey) setEditMode(true);
+    else if (key === 'c' && !mod && !e.altKey) enterCropMode();
     return;
   }
 
-  if (mod && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
-  if (mod && key === 'y') { e.preventDefault(); redo(); return; }
   if (mod || e.altKey) return;
+
+  // Crop mode: Enter applies, Esc cancels, C toggles off; other keys are paused.
+  if (editor.cropping) {
+    if (key === 'enter') { e.preventDefault(); applyCrop(); }
+    else if (key === 'escape' || key === 'c') { e.preventDefault(); cancelCrop(); }
+    return;
+  }
+  if (key === 'c') { enterCropMode(); return; }
 
   const selected = getSelected();
   if ((key === 'delete' || key === 'backspace') && selected) { e.preventDefault(); deleteSelected(); return; }
