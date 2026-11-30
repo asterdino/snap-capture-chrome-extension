@@ -2,7 +2,7 @@
 
 <img src="icons/icon-128.png" alt="Snap Capture icon" width="112" height="112">
 
-# Snap Capture
+# Snap Capture - Chrome Extension
 
 **A lightweight Chrome extension to capture, annotate and record your screen.**
 
