@@ -57,11 +57,11 @@ Snap Capture has no build step. You load the folder straight into Chrome.
 
 1. **Download** this repository: click **Code → Download ZIP** and unzip it, or clone it:
    ```bash
-   git clone https://github.com/asterdino/snap-capture.git
+   git clone https://github.com/asterdino/snap-capture-chrome-extension.git
    ```
 2. Open **`chrome://extensions`** in Chrome.
 3. Turn on **Developer mode** (top-right toggle).
-4. Click **Load unpacked** and select the `snap-capture` folder.
+4. Click **Load unpacked** and select the downloaded folder (the one that contains `manifest.json`).
 5. Click the 🧩 puzzle icon in the toolbar and **pin** Snap Capture.
 
 > **Updating:** after pulling new changes, click ↻ on the extension's card in `chrome://extensions`.
