@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Snap Capture",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Capture, crop and annotate screenshots, and record your tab or desktop as MP4.",
   "minimum_chrome_version": "116",
 

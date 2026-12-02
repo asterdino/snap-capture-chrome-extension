@@ -9,7 +9,7 @@
 Screenshots of the visible page, a selected area, the full page or your whole screen,
 an editor to mark them up, and video recording of a tab or your desktop, all in one small, fast extension.
 
-![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-2A3BFF)
+![Version 1.2.1](https://img.shields.io/badge/version-1.2.1-2A3BFF)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-2A3BFF)
 ![Vanilla JS](https://img.shields.io/badge/Vanilla-JavaScript-F7DF1E?logo=javascript&logoColor=black)
 ![No build step](https://img.shields.io/badge/build-none-success)
@@ -30,7 +30,7 @@ an editor to mark them up, and video recording of a tab or your desktop, all in 
 | **Full Screen** | Your entire monitor, or any single window |
 
 ### ✏️ Editor
-Every capture opens in an editor tab with **Save PNG** and **Edit**.
+Every capture opens straight into the editor, with the annotation tools ready and a **Save PNG** button.
 
 - **Tools:** pencil, rectangle, circle, arrow and text
 - **Style:** colour swatches plus a custom picker, and a size slider
@@ -80,10 +80,10 @@ Click the **Snap Capture** icon in your toolbar to open the menu.
 | Full Page | Press <kbd>3</kbd> and wait a few seconds while images load. Chrome briefly shows a yellow *"started debugging this browser"* bar; that's expected |
 | Full Screen | Press <kbd>4</kbd>, then choose a screen or window |
 
-The capture opens in a new tab. Click **Save PNG** to download it, or **Edit** to annotate it first.
+The capture opens in the editor in a new tab. Annotate it if you like, then click **Save PNG**.
 
 ### Annotate in the editor
-1. Click **Edit** to show the toolbar.
+1. The toolbar is ready as soon as the editor opens. It starts on **Select**, so a stray click won't draw anything.
 2. Pick a tool and draw on the image.
 3. To change something later, switch to **Select** (<kbd>V</kbd>) and click it:
    - **Drag** to move it
@@ -93,10 +93,10 @@ The capture opens in a new tab. Click **Save PNG** to download it, or **Edit** t
 4. Click **Save PNG**. Your annotations are flattened into the downloaded image.
 
 ### Crop
-1. In edit mode, click the **Crop** button (it sits on its own, after the drawing tools) or press <kbd>C</kbd>. A glowing frame shows that crop mode is on.
+1. Click the **Crop** button (it sits on its own, after the drawing tools) or press <kbd>C</kbd>. A glowing frame shows that crop mode is on.
 2. Drag on the image to draw the crop box. Drag its handles to resize it, or drag inside it to move it.
 3. Click **Apply crop** (or press <kbd>Enter</kbd>). **Cancel** (<kbd>Esc</kbd>) leaves without changes, and **Reset** returns the box to the full image.
-4. Done and Save PNG come back, and Save PNG now saves only the cropped area, with your annotations.
+4. Save PNG comes back, and it now saves only the cropped area, with your annotations.
 
 Changed your mind? Press <kbd>Ctrl</kbd> + <kbd>Z</kbd> to step back one change at a time, all the way to the original screenshot.
 
@@ -105,16 +105,15 @@ Changed your mind? Press <kbd>Ctrl</kbd> + <kbd>Z</kbd> to step back one change 
 
 | Key | Action |
 | --- | --- |
-| <kbd>E</kbd> | Start editing |
 | <kbd>C</kbd> | Crop (<kbd>Enter</kbd> applies, <kbd>Esc</kbd> cancels) |
 | <kbd>V</kbd> <kbd>P</kbd> <kbd>R</kbd> <kbd>O</kbd> <kbd>A</kbd> <kbd>T</kbd> | Select, Pencil, Rectangle, Circle, Arrow, Text |
 | <kbd>Shift</kbd> + drag | Perfect square / circle, or snap an arrow to 45° |
-| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo (also undoes crops; works outside edit mode too) |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo (also undoes crops) |
 | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd> | Redo |
 | <kbd>Delete</kbd> | Delete the selected annotation |
 | Arrow keys | Nudge the selection (<kbd>Shift</kbd> for 10 px) |
 | <kbd>Enter</kbd> | Edit the selected text |
-| <kbd>Esc</kbd> | Deselect, then exit edit mode |
+| <kbd>Esc</kbd> | Deselect |
 | <kbd>Ctrl</kbd> + <kbd>S</kbd> | Save PNG |
 
 While typing text: <kbd>Enter</kbd> confirms, <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a new line, and <kbd>Esc</kbd> cancels.

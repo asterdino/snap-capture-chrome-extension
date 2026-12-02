@@ -58,8 +58,6 @@ const ui = {
   closeBtn: document.getElementById('close-btn'),
   meta: document.getElementById('meta'),
   saveBtn: document.getElementById('save-btn'),
-  editBtn: document.getElementById('edit-btn'),
-  editLabel: document.getElementById('edit-label'),
   annotateBar: document.getElementById('annotate-bar'),
   toolButtons: [...document.querySelectorAll('[data-tool]')],
   swatches: [...document.querySelectorAll('[data-color]')],
@@ -85,8 +83,8 @@ let captureId = null;
 
 /** All annotation state lives here. */
 const editor = {
-  active: false,        // edit mode on/off
-  tool: 'pen',
+  active: false,        // true once the image has loaded (tools are always on)
+  tool: 'select',       // start on Select so a stray click doesn't draw
   color: '#ff3b30',
   size: 4,              // toolbar "Size" slider value (1–20)
   unit: 1,              // image px per size step (bigger for huge/HiDPI images)
@@ -111,11 +109,7 @@ let imageSize = { w: 0, h: 0 };
 /* ================================================================== */
 
 ui.saveBtn.addEventListener('click', saveImage);
-ui.editBtn.addEventListener('click', () => setEditMode(!editor.active));
 ui.closeBtn.addEventListener('click', closeThisTab);
-
-// Outside edit mode, clicking the image toggles fit / actual size.
-ui.wrap.addEventListener('click', () => { if (!editor.active) toggleZoom(); });
 ui.zoomBtn.addEventListener('click', toggleZoom);
 
 for (const btn of ui.toolButtons) btn.addEventListener('click', () => setTool(btn.dataset.tool));
@@ -188,10 +182,11 @@ function showCapture(id, record) {
     ui.message.hidden = true;
     ui.wrap.hidden = false;
     ui.saveBtn.disabled = false;
-    ui.editBtn.disabled = false;
 
     // Show the saved crop (if any) and size the annotation canvas to match.
     applyView();
+    // Straight into editing: the tools are ready as soon as the image is.
+    startEditing();
     if (record.pageTitle) ui.meta.title = `${record.pageTitle}\n${record.pageUrl || ''}`;
 
     document.title = `${record.source || 'Screenshot'} · Snap Capture`;
@@ -346,23 +341,16 @@ async function renderMergedPng() {
 }
 
 /* ================================================================== */
-/* Edit mode, tools and toolbar controls                               */
+/* Editing, tools and toolbar controls                                 */
 /* ================================================================== */
 
-function setEditMode(on) {
-  if (!capture) return;
-  if (!on) {
-    if (editor.cropping) cancelCrop();
-    commitTextEdit();
-    select(null);
-  }
-  editor.active = on;
-  document.body.classList.toggle('editing', on);
-  ui.annotateBar.hidden = !on;
-  ui.editBtn.classList.toggle('active', on);
-  ui.editLabel.textContent = on ? 'Done' : 'Edit';
-  ui.editBtn.title = on ? 'Finish editing (Esc)' : 'Edit (E)';
-  if (on) setTool(editor.tool);
+/** Show the annotation toolbar and make the image editable (once, on load). */
+function startEditing() {
+  if (!capture || editor.active) return;
+  editor.active = true;
+  document.body.classList.add('editing');
+  ui.annotateBar.hidden = false;
+  setTool(editor.tool);
   requestRender();
 }
 
@@ -1130,8 +1118,7 @@ function updateMeta() {
 }
 
 function enterCropMode() {
-  if (!capture || editor.cropping) return;
-  if (!editor.active) setEditMode(true);
+  if (!capture || !editor.active || editor.cropping) return;
   commitTextEdit();
   commitChange();
   select(null);
@@ -1390,15 +1377,11 @@ function onKeyDown(e) {
   if (e.target.closest('input, textarea')) return;
   if (e.target.closest('button') && (key === 'enter' || key === ' ')) return;
 
-  // Undo / redo work in and out of edit mode (e.g. Ctrl+Z to undo a crop).
+  // Undo / redo (also steps back through crops).
   if (mod && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && key === 'y') { e.preventDefault(); redo(); return; }
 
-  if (!editor.active) {
-    if (key === 'e' && !mod && !e.altKey) setEditMode(true);
-    else if (key === 'c' && !mod && !e.altKey) enterCropMode();
-    return;
-  }
+  if (!editor.active) return; // image still loading
 
   if (mod || e.altKey) return;
 
@@ -1412,7 +1395,7 @@ function onKeyDown(e) {
 
   const selected = getSelected();
   if ((key === 'delete' || key === 'backspace') && selected) { e.preventDefault(); deleteSelected(); return; }
-  if (key === 'escape') { selected ? select(null) : setEditMode(false); return; }
+  if (key === 'escape') { if (selected) select(null); return; }
   if (key === 'enter' && selected?.type === 'text') { e.preventDefault(); startTextEdit(selected, false); return; }
 
   const nudge = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[key];
