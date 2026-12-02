@@ -27,12 +27,13 @@ const RESTRICTED_URLS = [
   /^https:\/\/chromewebstore\.google\.com/i,
   /^https:\/\/chrome\.google\.com\/webstore/i,
 ];
-const NEEDS_CONTENT_SCRIPT = new Set(['area', 'fullpage']);
+// Modes that must script the page (area overlay, full-page renderer): not allowed on protected pages.
+const NEEDS_PAGE_ACCESS = new Set(['area', 'fullpage']);
 
 const BUSY_LABELS = {
   visible: 'Capturing visible page…',
   area: 'Preparing selection…',
-  fullpage: 'Capturing full page — scrolling, please wait…',
+  fullpage: 'Capturing full page — loading images, please wait…',
   desktop: 'Opening screen picker…',
 };
 
@@ -94,7 +95,7 @@ function onKeyDown(event) {
 
 function wireMainView() {
   for (const btn of captureButtons) {
-    if (restricted && NEEDS_CONTENT_SCRIPT.has(btn.dataset.mode)) {
+    if (restricted && NEEDS_PAGE_ACCESS.has(btn.dataset.mode)) {
       btn.disabled = true;
       btn.title = 'Chrome does not allow extensions to run on this page.';
     }

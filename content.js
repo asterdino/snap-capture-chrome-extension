@@ -1,11 +1,10 @@
 /**
  * content.js — injected on demand by background.js
  * ------------------------------------------------
- * Two jobs:
- *   1. Area selection: a full-screen overlay where the user drags a
- *      rectangle. The rectangle (in CSS pixels) goes back to the worker.
- *   2. Full-page helpers: prepare the page, scroll it one step at a time,
- *      and restore it afterwards.
+ * Area selection: a full-screen overlay where the user drags a rectangle.
+ * The rectangle (in CSS pixels) goes back to the worker, which captures and
+ * crops. (Full Page doesn't use this script; see captureFullPage in
+ * background.js.)
  *
  * Everything is wrapped in an IIFE because the file may be injected more
  * than once into the same tab; top-level `const`s would otherwise throw
@@ -26,9 +25,6 @@
 
   const handlers = {
     'area:start': () => { startAreaSelection(); return {}; },
-    'fullpage:prepare': prepareFullPage,
-    'fullpage:scroll': scrollFullPage,
-    'fullpage:restore': restoreFullPage,
   };
 
   const listener = (message, _sender, sendResponse) => {
@@ -198,69 +194,6 @@
   }
 
   /* ---------------------------------------------------------------- */
-  /* 2. Full-page helpers                                              */
-  /* ---------------------------------------------------------------- */
-
-  let saved = null;       // original scroll position and <html> style
-  let hiddenEls = [];     // fixed/sticky elements we hid, with their old style
-  let fixedHidden = false;
-
-  async function prepareFullPage() {
-    const html = document.documentElement;
-    saved = { scrollX: window.scrollX, scrollY: window.scrollY, htmlStyle: html.getAttribute('style') };
-    hiddenEls = [];
-    fixedHidden = false;
-
-    // Hide scrollbars (they'd show up in every slice) and force instant scrolling.
-    html.style.setProperty('overflow', 'hidden', 'important');
-    html.style.setProperty('scroll-behavior', 'auto', 'important');
-    await nextPaint();
-
-    return {
-      totalHeight: Math.max(html.scrollHeight, document.body ? document.body.scrollHeight : 0),
-      viewportWidth: window.innerWidth,
-      viewportHeight: window.innerHeight,
-    };
-  }
-
-  async function scrollFullPage({ y, hideFixed }) {
-    if (hideFixed && !fixedHidden) hideFixedElements();
-    window.scrollTo(0, y);
-    await nextPaint();
-    await sleep(150); // give lazy-loaded images and scroll effects a moment
-    return { scrollY: window.scrollY };
-  }
-
-  function restoreFullPage() {
-    for (const { el, style } of hiddenEls) restoreStyleAttr(el, style);
-    hiddenEls = [];
-    fixedHidden = false;
-
-    if (saved) {
-      // Scroll back *before* restoring styles so smooth-scrolling sites don't animate.
-      window.scrollTo(saved.scrollX, saved.scrollY);
-      restoreStyleAttr(document.documentElement, saved.htmlStyle);
-      saved = null;
-    }
-    return {};
-  }
-
-  /**
-   * Hide position:fixed and position:sticky elements. Called after the first
-   * slice, so they still appear once (at the top) in the final image.
-   */
-  function hideFixedElements() {
-    fixedHidden = true;
-    for (const el of document.querySelectorAll('body *')) {
-      const { position } = getComputedStyle(el);
-      if (position === 'fixed' || position === 'sticky') {
-        hiddenEls.push({ el, style: el.getAttribute('style') });
-        el.style.setProperty('visibility', 'hidden', 'important');
-      }
-    }
-  }
-
-  /* ---------------------------------------------------------------- */
   /* Utilities                                                         */
   /* ---------------------------------------------------------------- */
 
@@ -276,11 +209,6 @@
     root.appendChild(box);
     (document.body || document.documentElement).appendChild(host);
     setTimeout(() => host.remove(), 6000);
-  }
-
-  function restoreStyleAttr(el, style) {
-    if (style === null) el.removeAttribute('style');
-    else el.setAttribute('style', style);
   }
 
   /** Resolves after the browser has painted at least one new frame. */

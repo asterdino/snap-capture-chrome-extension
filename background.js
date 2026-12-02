@@ -5,7 +5,7 @@
  *
  *   visible  → chrome.tabs.captureVisibleTab
  *   area     → inject content.js overlay → user drags → capture + crop
- *   fullpage → content.js scrolls step by step → capture each viewport → stitch
+ *   fullpage → chrome.debugger renders the whole page in one pass (no scrolling)
  *   desktop  → open editor.html?mode=desktop, which runs chrome.desktopCapture
  *              (getUserMedia is not available inside a service worker)
  *
@@ -30,7 +30,9 @@ const CAPTURE_INTERVAL_MS = 550;
 // Stay safely under them; taller pages are trimmed (the editor says so).
 const MAX_CANVAS_SIDE = 32000;
 const MAX_CANVAS_AREA = 250_000_000;
-const MAX_FULLPAGE_STEPS = 200; // safety net against endless pages
+// Full page renders in pieces of at most this many device pixels tall
+// (stays under GPU texture limits); see renderPage.
+const MAX_RENDER_PIECE_PX = 8000;
 
 // Recorder window sizes (see startRecording).
 const COMPACT_SIZE = { width: 360, height: 250 };
@@ -197,68 +199,152 @@ async function finishAreaCapture(tab, { rect, viewportWidth }) {
 }
 
 /**
- * Scroll the page one viewport at a time, capture each step, and draw it
- * onto one tall canvas at its real scroll offset. Drawing at the reported
- * scrollY (instead of step × viewportHeight) keeps the last, partial
- * viewport aligned correctly.
+ * Full page in ONE pass, like Firefox's built-in screenshot.
+ *
+ * Instead of scrolling and stitching viewport shots (which breaks whenever
+ * the page reacts to scrolling: sticky headers, smooth scrolling, layout
+ * shifts), we ask Chrome to render the whole page at once through the
+ * DevTools protocol (chrome.debugger → Page.captureScreenshot with
+ * captureBeyondViewport). The page is frozen in one state for the shot.
+ *
+ * Steps:
+ *   1. attach the debugger (Chrome shows "…started debugging this browser")
+ *   2. prepare the page: load lazy images, skim down once for script-loaded
+ *      content, wait until every image is decoded, return to the top
+ *   3. measure the page and render it; very tall pages are rendered in a few
+ *      clipped pieces (GPU texture limits) of the same frozen layout
+ *   4. put the scroll position back and detach
+ *
+ * The debugger is attached only for these few seconds.
  */
 async function captureFullPage(tab) {
-  await injectContentScript(tab.id);
+  const target = { tabId: tab.id };
+  try {
+    await chrome.debugger.attach(target, '1.3');
+  } catch (err) {
+    throw new Error(
+      `Couldn't start the full-page renderer on this tab (${err.message}). ` +
+      'If DevTools or another extension is debugging it, close that and try again.'
+    );
+  }
 
-  // Hides scrollbars, disables smooth scrolling, measures the page.
-  const page = await sendToTab(tab.id, { type: 'fullpage:prepare' });
+  const cdp = (method, params = {}) => chrome.debugger.sendCommand(target, method, params);
+  const runInPage = async (fn, arg) => {
+    const { result, exceptionDetails } = await cdp('Runtime.evaluate', {
+      expression: `(${fn})(${JSON.stringify(arg ?? null)})`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+    return result.value;
+  };
+
+  let prepared = null;
+  try {
+    await sleep(300); // the "debugging" bar just appeared and resized the tab; let it settle
+    prepared = await runInPage(pagePrepareForCapture);
+
+    const { cssContentSize, cssLayoutViewport } = await cdp('Page.getLayoutMetrics');
+    const width = Math.ceil(cssLayoutViewport.clientWidth);
+    const fullHeight = Math.ceil(cssContentSize.height);
+    return await renderPage(cdp, width, fullHeight, prepared.dpr);
+  } finally {
+    // Always put the page back and let go of the tab.
+    if (prepared) await runInPage(pageRestoreAfterCapture, prepared.start).catch(() => {});
+    await chrome.debugger.detach(target).catch(() => {});
+  }
+}
+
+/**
+ * Render [0, height) of the page. One screenshot when it fits, otherwise
+ * clipped pieces stitched onto one canvas (all from the same frozen layout,
+ * so there are no seams from scrolling).
+ */
+async function renderPage(cdp, width, fullHeight, dpr) {
+  const maxCssHeight = Math.floor(Math.min(MAX_CANVAS_SIDE, MAX_CANVAS_AREA / (width * dpr)) / dpr);
+  const height = Math.min(fullHeight, maxCssHeight);
+  const truncated = fullHeight > maxCssHeight;
+  const pieceHeight = Math.floor(MAX_RENDER_PIECE_PX / dpr); // CSS px per piece
+
+  const shoot = async (y, h) => {
+    const { data } = await cdp('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: true,
+      fromSurface: true,
+      clip: { x: 0, y, width, height: h, scale: 1 },
+    });
+    return `data:image/png;base64,${data}`;
+  };
+
+  if (height <= pieceHeight) return { dataUrl: await shoot(0, height), truncated };
 
   let canvas = null;
   let ctx = null;
-  let scale = 1;
-  let targetHeight = page.totalHeight; // CSS px we intend to capture
-  let truncated = false;
-  let previousScrollY = -1;
-
-  try {
-    let y = 0;
-    for (let step = 0; step < MAX_FULLPAGE_STEPS; step++) {
-      // From the 2nd step on, hide fixed/sticky elements so headers,
-      // chat bubbles and cookie bars don't repeat in every slice.
-      const { scrollY } = await sendToTab(tab.id, {
-        type: 'fullpage:scroll',
-        y,
-        hideFixed: step > 0,
-      });
-
-      // The page refused to scroll further: we're at the real bottom.
-      if (scrollY <= previousScrollY) break;
-      previousScrollY = scrollY;
-
-      const shot = await captureVisible(tab.windowId);
-      const bitmap = await dataUrlToBitmap(shot);
-
-      // Size the canvas from the first screenshot, once we know the scale.
-      if (!canvas) {
-        scale = bitmap.width / page.viewportWidth;
-        const maxCssHeight = Math.floor(
-          Math.min(MAX_CANVAS_SIDE, MAX_CANVAS_AREA / bitmap.width) / scale
-        );
-        truncated = page.totalHeight > maxCssHeight;
-        targetHeight = Math.min(page.totalHeight, maxCssHeight);
-
-        canvas = new OffscreenCanvas(bitmap.width, Math.round(targetHeight * scale));
-        ctx = canvas.getContext('2d');
-      }
-
-      ctx.drawImage(bitmap, 0, Math.round(scrollY * scale));
-      bitmap.close();
-
-      if (scrollY + page.viewportHeight >= targetHeight) break; // covered everything
-      y = scrollY + page.viewportHeight;
+  for (let y = 0; y < height; y += pieceHeight) {
+    const bitmap = await dataUrlToBitmap(await shoot(y, Math.min(pieceHeight, height - y)));
+    const scale = bitmap.width / width; // actual output scale (device pixels per CSS px)
+    if (!canvas) {
+      canvas = new OffscreenCanvas(bitmap.width, Math.round(height * scale));
+      ctx = canvas.getContext('2d');
     }
-  } finally {
-    // Always put the page back the way we found it.
-    await sendToTab(tab.id, { type: 'fullpage:restore' }).catch(() => {});
+    ctx.drawImage(bitmap, 0, Math.round(y * scale));
+    bitmap.close();
+  }
+  return { dataUrl: await canvasToDataUrl(canvas), truncated };
+}
+
+/*
+ * The two functions below run INSIDE the page (via Runtime.evaluate), so
+ * they must be self-contained: no references to anything in this file.
+ */
+
+/** Get the page ready for a one-pass render. Returns the original scroll and DPR. */
+async function pagePrepareForCapture() {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const jump = (y) => window.scrollTo({ left: 0, top: y, behavior: 'instant' }); // ignores smooth scrolling
+  const pageHeight = () => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0);
+  const start = { x: window.scrollX, y: window.scrollY };
+
+  // Draw sections that would otherwise be skipped while off-screen.
+  const style = document.createElement('style');
+  style.id = '__snap-capture-render-all__';
+  style.textContent = '* { content-visibility: visible !important; }';
+  document.documentElement.appendChild(style);
+
+  // Native lazy images: load now. Sync decoding: never paint a half-ready image.
+  for (const img of document.images) {
+    if (img.loading === 'lazy') img.loading = 'eager';
+    img.decoding = 'sync';
   }
 
-  if (!canvas) throw new Error('Nothing was captured.');
-  return { dataUrl: await canvasToDataUrl(canvas), truncated };
+  // One quick pass down the page for script-driven lazy loading and
+  // "reveal on scroll" effects (capped at ~3 s).
+  const t0 = Date.now();
+  for (let y = 0; y < pageHeight() && Date.now() - t0 < 3000; y += window.innerHeight) {
+    jump(y);
+    await sleep(80);
+  }
+  jump(pageHeight());
+
+  // Wait for images to finish downloading (max 5 s), then decoding (max 3 s):
+  // a downloaded-but-undecoded image renders blank.
+  const pending = [...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => {
+    i.addEventListener('load', r, { once: true });
+    i.addEventListener('error', r, { once: true });
+  }));
+  await Promise.race([Promise.all(pending), sleep(5000)]);
+  await Promise.race([Promise.all([...document.images].map((i) => i.decode().catch(() => {}))), sleep(3000)]);
+
+  // Render from the top, so sticky/fixed elements sit where they do at the top.
+  jump(0);
+  await sleep(400);
+  return { start, dpr: window.devicePixelRatio || 1 };
+}
+
+/** Undo pagePrepareForCapture's style and scroll back to where the user was. */
+function pageRestoreAfterCapture(start) {
+  document.getElementById('__snap-capture-render-all__')?.remove();
+  if (start) window.scrollTo({ left: start.x, top: start.y, behavior: 'instant' });
 }
 
 /* ------------------------------------------------------------------ */

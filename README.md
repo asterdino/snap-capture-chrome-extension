@@ -6,10 +6,10 @@
 
 **A lightweight Chrome extension to capture, annotate and record your screen.**
 
-Screenshots of the visible page, a selected area, the full scrolling page or your whole screen,
+Screenshots of the visible page, a selected area, the full page or your whole screen,
 an editor to mark them up, and video recording of a tab or your desktop, all in one small, fast extension.
 
-![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-2A3BFF)
+![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-2A3BFF)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-2A3BFF)
 ![Vanilla JS](https://img.shields.io/badge/Vanilla-JavaScript-F7DF1E?logo=javascript&logoColor=black)
 ![No build step](https://img.shields.io/badge/build-none-success)
@@ -26,7 +26,7 @@ an editor to mark them up, and video recording of a tab or your desktop, all in 
 | --- | --- |
 | **Visible Page** | Exactly what you can see in the current tab |
 | **Selected Area** | Drag a rectangle anywhere on the page |
-| **Full Page** | The whole page, top to bottom: it scrolls and stitches automatically |
+| **Full Page** | The whole page, top to bottom, rendered in **one pass** like Firefox's screenshot: no seams, no repeated sticky headers |
 | **Full Screen** | Your entire monitor, or any single window |
 
 ### ✏️ Editor
@@ -77,7 +77,7 @@ Click the **Snap Capture** icon in your toolbar to open the menu.
 | --- | --- |
 | Visible Page | Click it, or press <kbd>1</kbd> |
 | Selected Area | Press <kbd>2</kbd>, then drag on the page. <kbd>Esc</kbd> or right-click cancels |
-| Full Page | Press <kbd>3</kbd> and wait while the page scrolls |
+| Full Page | Press <kbd>3</kbd> and wait a few seconds while images load. Chrome briefly shows a yellow *"started debugging this browser"* bar; that's expected |
 | Full Screen | Press <kbd>4</kbd>, then choose a screen or window |
 
 The capture opens in a new tab. Click **Save PNG** to download it, or **Edit** to annotate it first.
@@ -141,7 +141,8 @@ Everything happens **locally in your browser**. Nothing is uploaded, and there's
 | Permission | Why it's needed |
 | --- | --- |
 | `activeTab` | Capture the tab you're on, only when you click the extension |
-| `scripting` | Show the area-selection overlay and scroll the page for full-page captures |
+| `scripting` | Show the area-selection overlay |
+| `debugger` | Render the whole page in one pass for Full Page. Attached only during that capture (a few seconds), then released |
 | `desktopCapture` | Full Screen screenshots and desktop recording |
 | `tabCapture` | Recording a tab's video and sound |
 | `storage`, `unlimitedStorage` | Keep your recent captures and annotations so the editor can reopen them |
@@ -157,7 +158,8 @@ In incognito, the editor and recorder open inside the incognito window. Screensh
 ## ⚠️ Known limitations
 
 - Chrome doesn't allow extensions on `chrome://` pages or the Chrome Web Store, so Selected Area, Full Page and Record Tab are disabled there.
-- Full Page scrolls the main window, so pages that scroll inside an inner panel may capture only one screen.
+- Full Page captures the main page. Apps that scroll inside an inner panel (dashboards, chat apps) only show that panel's visible part.
+- Full Page shows Chrome's yellow *"started debugging this browser"* bar for the few seconds of the capture. Chrome doesn't let extensions hide it. It won't start if another extension is already debugging the tab.
 - Very tall pages are trimmed at Chrome's maximum canvas size (about 32,000 px).
 - **Desktop sound** works on Windows and ChromeOS; macOS doesn't let Chrome capture system audio.
 - Recordings are held in memory until saved. Very long recordings at high resolution use a lot of RAM (roughly 3–4 GB per hour at 1080p).
@@ -170,8 +172,8 @@ In incognito, the editor and recorder open inside the incognito window. Screensh
 ```
 snap-capture/
 ├── manifest.json     Extension manifest (MV3)
-├── background.js     Service worker: captures, crops, stitches, starts recordings
-├── content.js        Injected on demand: area-selection overlay and full-page scrolling
+├── background.js     Service worker: captures, crops, renders full pages, starts recordings
+├── content.js        Injected on demand: area-selection overlay
 ├── popup.html/.js    Toolbar menu and recording settings
 ├── editor.html/.js   Screenshot viewer, annotation editor and PNG export
 ├── recorder.html/.js Recorder window: capture, audio mixing, MP4 encoding and preview
