@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icons/icon-128.png" alt="Snap Capture icon" width="112" height="112">
+<img src="icons/camera-128.png" alt="Snap Capture icon" width="112" height="112">
 
 # Snap Capture - Chrome Extension
 
@@ -176,7 +176,7 @@ snap-capture/
 ├── popup.html/.js    Toolbar menu and recording settings
 ├── editor.html/.js   Screenshot viewer, annotation editor and PNG export
 ├── recorder.html/.js Recorder window: capture, audio mixing, MP4 encoding and preview
-└── icons/            Extension icons (icon.svg is the source)
+└── icons/            Extension icons (camera.svg is the source)
 ```
 
 Built with plain HTML, CSS and JavaScript: no frameworks, no dependencies, no build tools.

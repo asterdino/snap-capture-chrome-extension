@@ -8,19 +8,19 @@
   "incognito": "split",
 
   "icons": {
-    "16": "icons/icon-16.png",
-    "32": "icons/icon-32.png",
-    "48": "icons/icon-48.png",
-    "128": "icons/icon-128.png"
+    "16": "icons/camera-16.png",
+    "32": "icons/camera-32.png",
+    "48": "icons/camera-48.png",
+    "128": "icons/camera-128.png"
   },
 
   "action": {
     "default_title": "Snap Capture",
     "default_popup": "popup.html",
     "default_icon": {
-      "16": "icons/icon-16.png",
-      "32": "icons/icon-32.png",
-      "48": "icons/icon-48.png"
+      "16": "icons/camera-16.png",
+      "32": "icons/camera-32.png",
+      "48": "icons/camera-48.png"
     }
   },
 
